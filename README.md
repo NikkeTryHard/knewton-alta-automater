@@ -1,81 +1,65 @@
-# 🧮 SparxSolver - AI Math Problem Solver
+# KnewtonSolver
 
-A powerful Chrome extension that uses AI to solve Sparx Maths problems and store bookworks. This extension leverages Google's Gemini AI (Gemini) to provide detailed step-by-step solutions and explanations for mathematical problems.
+A Chrome extension that automates Knewton Alta homework by:
 
-## ✨ Features
+1. Capturing screenshots of math problems on the page
+2. Sending them to Google Gemini AI for solving
+3. Parsing structured answers from the AI response
+4. Auto-inputting answers into the appropriate fields
 
-- **🤖 AI-Powered Math Solving**: Uses Google's Gemini AI to analyze and solve complex math problems
-- **📚 Saves Bookworks**: Save and organize solved problems for future reference
-- **🔍 Step-by-Step Solutions**: Get detailed explanations with mathematical reasoning
-- **⚡ Blazing Fast**: Faster than Gauth, utilising Gemini 2.5 Flash to deliver fast and accurate responses.
-- **🖼️ LaTeX Rendering**: Beautiful mathematical notation using KaTeX
-- **📸 Screenshot Analysis**: Automatically captures screenshots of math problems from Sparx Learning, even if the question is obscured (no need to zoom out!)
+## Features
 
-![SparxSolver solving a maths question](<sparxsolverdemo.png>)
+- **AI-Powered Solving**: Uses Google Gemini 2.5 Flash to analyze and solve problems with step-by-step explanations and LaTeX rendering
+- **Auto-Input**: Automatically fills in answers for multiple choice, numeric, fraction, and text fields
+- **Study Tracking**: Extracts key concepts from solved problems and stores them for review
+- **Study Guide Generation**: Generates personalized study guides based on accumulated concepts
 
-## 🛠️ Installation & Setup
+## Setup
 
-1. **Download the Extension**:
-   - Click on [Releases](https://github.com/musairul/SparxSolver/releases) and download the Source code zip
-   - Unzip the folder (right click and extract all)
-   - You can now delete the folder ending with .zip
+### Prerequisites
 
-2. **Load the Extension**:
-   - Navigate to `chrome://extensions/`
-   - Enable "Developer mode" (toggle in top-right corner)
-   - Click "Load unpacked"
-   - Select the `SparxSolver` folder
-   - The extension should now appear in your extensions list
-      - If you get an error saying `Manifest not found` (or something similar), you have selected the wrong folder. Try selecting the folder inside the folder.
+- Google Chrome browser
+- Google AI API key from [Google AI Studio](https://makersuite.google.com/app/apikey)
 
-4. **Pin the Extension**:
-   - Click the puzzle piece icon in Chrome toolbar
-   - Pin "SparxSolver" for easy access
+### Installation
 
-5. **Get Your Free Google AI API Key**:
-   - Visit [Google AI Studio](https://makersuite.google.com/app/apikey)
-      - You must be over 18 and in supported countries to visit this link (so if it doesnt work, try using a google account that is)
-   - Click "Create API Key"
-   - Copy the generated API key (keep it secure!)
+1. Clone or download this repository
+2. Open Chrome and navigate to `chrome://extensions/`
+3. Enable "Developer mode" in the top-right corner
+4. Click "Load unpacked" and select the extension folder
+5. Pin the extension for easy access
 
-6. **Paste API key into the extension**: 
-   - Go to maths.sparx-learning.com (the extension only opens on this link!)
-   - Click on the extension
-   - Enter your Google AI API key
+## API Configuration
 
-## 🐛 Troubleshooting
+1. Navigate to a Knewton Alta homework page
+2. Click the extension icon to open the UI
+3. Enter your Google AI API key in the settings
+4. Click "Save" to store the key
 
-- **Extension not appearing after "Load unpacked"**:
-    - Ensure you have selected the correct `SparxSolver` folder. If you see a `manifest.json` file directly inside the folder you selected, that's the correct one.
-    - Double-check that "Developer mode" is enabled on the `chrome://extensions/` page.
-    - Try restarting Chrome.
-- **"Manifest not found" error**:
-    - You have likely selected the wrong folder. When you unzip the downloaded file, it might create a folder like `SparxSolver-main` and inside that, another `SparxSolver` folder. Make sure you select the inner `SparxSolver` folder that directly contains the `manifest.json` file.
-- **API Key not working**:
-    - Ensure you have copied the API key correctly from Google AI Studio.
-    - Verify that the API key is enabled and has the necessary permissions in your Google Cloud project (if applicable, though for basic MakerSuite keys this is usually handled automatically).
-    - Check if there are any restrictions on the API key (e.g., website restrictions) that might prevent it from working on `maths.sparx-learning.com`.
-- **Extension popup doesn't open**:
-    - Make sure you are on the `maths.sparx-learning.com` website, as the extension is designed to activate only on this domain.
-    - Refresh the page and click on the extension again
+## Usage
 
-## ⚠️ Disclaimer
+1. Navigate to a Knewton Alta question page
+2. Toggle the extension UI using the extension icon
+3. Click "Solve" to capture and analyze the question
+4. View the AI explanation and parsed answer
+5. Enable "Auto-Input" to automatically fill answers
+6. Enable "Auto-Submit" to automatically submit after input
 
-- **Educational Use Only**: This extension is designed to help students understand mathematical concepts and problem-solving approaches. Please use responsibly and in accordance with your institution's academic integrity policies.
+## Development
 
-- **Privacy**: Your API key and bookwork are stored locally in your browser. No data is sent to external servers except for AI processing through Google's Generative AI service.
+### File Structure
 
-## 📞 Support, Bugs, Features
+- `manifest.json` - Extension configuration
+- `background.js` - Service worker for extension lifecycle
+- `content.js` - Content script injected into Alta pages
+- `popup.html` - Extension UI markup
+- `popup.js` - UI logic and API communication
+- `popup.css` - UI styles
+- `answer-parser.js` - Parses structured data from AI responses
+- `answer-input.js` - Handles auto-input of answers into form fields
+- `bookwork.js` - Manages saved bookwork answers
+- `libs/` - Third-party libraries (KaTeX, html2canvas)
 
-- **Issues**: Report bugs on [GitHub Issues](https://github.com/yourusername/sparxsolver/issues)
-- **Questions**: Start a [Discussion](https://github.com/yourusername/sparxsolver/discussions)
-- **Updates**: Watch the repository for new releases
+## License
 
-## 🙏 Acknowledgments
-
-- **Google AI**: For providing the Generative AI API
-- **KaTeX**: For beautiful mathematical rendering
-- **html2canvas**: For screenshot functionality
----
-
-**Made with ❤️ for students learning mathematics**
+MIT
