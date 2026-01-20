@@ -1,18 +1,10 @@
 {
   "manifest_version": 3,
-  "name": "SparxSolver",
+  "name": "KnewtonSolver",
   "version": "1.0.0",
   "description": "Solves math problems from screenshots using AI.",
-  "permissions": [
-    "activeTab",
-    "scripting",
-    "storage",
-    "tabs"
-  ],
-  "host_permissions": [
-    "https://generativelanguage.googleapis.com/*",
-    "*://*.sparx-learning.com/*"
-  ],
+  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "host_permissions": ["http://127.0.0.1:8045/*", "*://*.knewton.com/*"],
   "action": {
     "default_icon": {
       "128": "icon.png"
@@ -23,32 +15,19 @@
   },
   "content_scripts": [
     {
-      "matches": [
-        "*://*.sparx-learning.com/*"
-      ],
-      "js": [
-        "libs/html2canvas.min.js",
-        "bookwork.js",
-        "content.js"
-      ],
-      "css": [
-        "popup.css"
-      ],
+      "matches": ["*://*.knewton.com/*"],
+      "js": ["libs/html2canvas.min.js", "bookwork.js", "content.js"],
+      "css": ["popup.css"],
       "run_at": "document_idle"
     }
   ],
   "icons": {
     "128": "icon.png"
-  },  "web_accessible_resources": [
+  },
+  "web_accessible_resources": [
     {
-      "resources": [
-        "libs/html2canvas.min.js",
-        "popup.html",
-        "systemprompt.txt"
-      ],
-      "matches": [
-        "*://*.sparx-learning.com/*"
-      ]
+      "resources": ["libs/html2canvas.min.js", "popup.html", "systemprompt.txt"],
+      "matches": ["*://*.knewton.com/*"]
     }
   ]
-} 
+}
