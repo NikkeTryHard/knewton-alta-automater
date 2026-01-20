@@ -1,6 +1,49 @@
 // Content script to detect the 'Correct!' message
 console.log("[KnewtonSolver] Content script loaded.");
 
+/**
+ * Save a question with topic metadata for study purposes.
+ * @param {Object} questionData - The question data to save
+ * @param {string} questionData.screenshotUrl - Base64 data URL of the question screenshot
+ * @param {string} questionData.answer - The answer value
+ * @param {string} questionData.answerType - Type of answer (multiple-choice, numeric, fraction, equation, text)
+ * @param {string} [questionData.explanation] - Optional explanation for the answer
+ * @param {string[]} [questionData.keyConcepts] - Optional array of key concepts
+ * @param {boolean} [questionData.wasCorrect] - Whether the answer was correct
+ */
+function saveQuestionForStudy(questionData) {
+  const studyQuestion = {
+    timestamp: Date.now(),
+    screenshotUrl: questionData.screenshotUrl || null,
+    answer: questionData.answer || null,
+    answerType: questionData.answerType || "unknown",
+    explanation: questionData.explanation || null,
+    keyConcepts: questionData.keyConcepts || [],
+    wasCorrect: questionData.wasCorrect !== undefined ? questionData.wasCorrect : null,
+  };
+
+  chrome.storage.local.get("studyQuestions", (data) => {
+    if (chrome.runtime.lastError) {
+      console.error("[KnewtonSolver] Error retrieving studyQuestions:", chrome.runtime.lastError.message);
+      return;
+    }
+
+    const studyQuestions = data.studyQuestions || [];
+    studyQuestions.push(studyQuestion);
+
+    chrome.storage.local.set({ studyQuestions }, () => {
+      if (chrome.runtime.lastError) {
+        console.error("[KnewtonSolver] Error saving studyQuestions:", chrome.runtime.lastError.message);
+      } else {
+        console.log("[KnewtonSolver] Question saved for study. Total questions:", studyQuestions.length);
+      }
+    });
+  });
+}
+
+// Export for use in other scripts
+window.saveQuestionForStudy = saveQuestionForStudy;
+
 function showScreenshotOverlay(dataUrl) {
   // Remove any existing overlay
   const existing = document.getElementById("knewtonsolver-screenshot-overlay");
