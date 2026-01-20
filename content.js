@@ -173,7 +173,18 @@
     if (request.action === "captureQuestionScreenshot") {
       // Dynamically load html2canvas if not present
       function doScreenshot() {
-        const questionEl = document.querySelector("._QuestionWrapper_ypayp_46");
+        // Try multiple Alta selectors in order of preference
+        const altaSelectors = ['[data-testid="question-container"]', '[class*="QuestionWrapper"]', '[class*="question-content"]', ".question-wrapper", '[class*="Problem"]', 'main [class*="content"]'].join(", ");
+
+        let questionEl = document.querySelector(altaSelectors);
+
+        // Fallback logic if no element found
+        if (!questionEl) {
+          console.log("[KnewtonSolver] Primary selectors failed, trying fallbacks...");
+          questionEl = document.querySelector("main") || document.querySelector('[role="main"]') || document.body;
+          console.log("[KnewtonSolver] Using fallback element:", questionEl?.tagName);
+        }
+
         if (!questionEl) {
           sendResponse({ error: "Question element not found." });
           return;
