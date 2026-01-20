@@ -3,14 +3,14 @@
 (function () {
   // This function is to prevent running the script multiple times on the same page,
   // which can happen with some navigation events.
-  if (window.hasRunSparxSolverContent) {
+  if (window.hasRunKnewtonSolverContent) {
     return;
   }
-  window.hasRunSparxSolverContent = true;
+  window.hasRunKnewtonSolverContent = true;
 
-  console.log("[SparxSolver] Content script loaded.");
+  console.log("[KnewtonSolver] Content script loaded.");
 
-  const IFRAME_ID = "sparx-solver-iframe";
+  const IFRAME_ID = "knewton-solver-iframe";
   const MAX_IFRAME_HEIGHT = 700; // Maximum height for the iframe in pixels
   let iframe = null;
   let isIframeVisible = false;
@@ -47,62 +47,47 @@
 
     isIframeVisible = !isIframeVisible;
     iframe.style.display = isIframeVisible ? "block" : "none";
-    console.log(
-      `[SparxSolver] Iframe visibility toggled to: ${iframe.style.display}`
-    );
+    console.log(`[KnewtonSolver] Iframe visibility toggled to: ${iframe.style.display}`);
   }
 
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "toggle_ui") {
-      console.log("[SparxSolver] Toggle UI message received.");
+      console.log("[KnewtonSolver] Toggle UI message received.");
       toggleIframe();
       sendResponse({ status: "UI toggled" });
     } else if (request.action === "enablePointerEvents") {
       setTimeout(() => {
         document.body.style.setProperty("pointer-events", "all", "important");
-        console.log(
-          "[SparxSolver] Pointer events enabled on body with !important after 2000ms delay."
-        );
+        console.log("[KnewtonSolver] Pointer events enabled on body with !important after 2000ms delay.");
         sendResponse({
           status: "Pointer events enabled with !important after delay",
         });
 
         // ---- NEW BOOKWORK LOGIC ----
-        const bookworkDivSelector =
-          "div._Chip_bu06u_1._Selected_bu06u_13._Boxy_bu06u_75._Filled_bu06u_8._md_bu06u_84._Bookwork_1cxo7_33";
+        const bookworkDivSelector = "div._Chip_bu06u_1._Selected_bu06u_13._Boxy_bu06u_75._Filled_bu06u_8._md_bu06u_84._Bookwork_1cxo7_33";
         const targetDiv = document.querySelector(bookworkDivSelector);
 
         if (targetDiv) {
-          console.log(
-            "[SparxSolver] Found target bookwork div. Text:",
-            targetDiv.textContent
-          );
+          console.log("[KnewtonSolver] Found target bookwork div. Text:", targetDiv.textContent);
           const fullText = targetDiv.textContent || "";
           const bookworkCode = fullText.replace("Bookwork ", "").trim();
 
           if (bookworkCode) {
-            console.log("[SparxSolver] Extracted bookwork code:", bookworkCode);
+            console.log("[KnewtonSolver] Extracted bookwork code:", bookworkCode);
             chrome.storage.local.get("bookworks", (data) => {
               if (chrome.runtime.lastError) {
-                console.error(
-                  "[SparxSolver] Error retrieving bookworks from storage:",
-                  chrome.runtime.lastError.message
-                );
+                console.error("[KnewtonSolver] Error retrieving bookworks from storage:", chrome.runtime.lastError.message);
                 return;
               }
 
               const bookworks = data.bookworks;
               if (bookworks && bookworks[bookworkCode]) {
                 const imageUrl = bookworks[bookworkCode];
-                console.log(
-                  `[SparxSolver] Found image URL for ${bookworkCode}.`
-                );
+                console.log(`[KnewtonSolver] Found image URL for ${bookworkCode}.`);
 
-                const containerId = `sparx-bookwork-container-${bookworkCode}`;
+                const containerId = `knewton-bookwork-container-${bookworkCode}`;
                 if (document.getElementById(containerId)) {
-                  console.log(
-                    `[SparxSolver] Bookwork container for ${bookworkCode} already exists.`
-                  );
+                  console.log(`[KnewtonSolver] Bookwork container for ${bookworkCode} already exists.`);
                   return;
                 }
 
@@ -138,23 +123,16 @@
 
                 // Insert the container div after the target bookwork div
                 targetDiv.insertAdjacentElement("afterend", imageContainerDiv);
-                console.log(
-                  `[SparxSolver] Bookwork container for ${bookworkCode} inserted after div.`
-                );
+                console.log(`[KnewtonSolver] Bookwork container for ${bookworkCode} inserted after div.`);
               } else {
-                console.log(
-                  `[SparxSolver] No image URL found in storage for bookwork code: ${bookworkCode}.`
-                );
+                console.log(`[KnewtonSolver] No image URL found in storage for bookwork code: ${bookworkCode}.`);
               }
             });
           } else {
-            console.warn(
-              "[SparxSolver] Could not extract bookwork code from div text:",
-              fullText
-            );
+            console.warn("[KnewtonSolver] Could not extract bookwork code from div text:", fullText);
           }
         } else {
-          // console.log("[SparxSolver] Target bookwork div not found on page."); // Optional: uncomment for debugging
+          // console.log("[KnewtonSolver] Target bookwork div not found on page."); // Optional: uncomment for debugging
         }
         // ---- END NEW BOOKWORK LOGIC ----
       }, 2000); // Current delay
@@ -171,12 +149,12 @@
 
     if (event.data) {
       switch (event.data.action) {
-        case "sparxSolver-closeIframe":
+        case "knewtonSolver-closeIframe":
           if (isIframeVisible) {
             toggleIframe();
           }
           break;
-        case "sparxSolver-resizeIframe":
+        case "knewtonSolver-resizeIframe":
           if (iframe && event.data.height) {
             // Add a small buffer to prevent scrollbars
             let newHeight = event.data.height + 20;

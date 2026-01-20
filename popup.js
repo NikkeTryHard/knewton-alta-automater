@@ -1,6 +1,6 @@
 // popup.js
 document.addEventListener("DOMContentLoaded", function () {
-  console.log("[SparxSolver] Popup script loaded.");
+  console.log("[KnewtonSolver] Popup script loaded.");
   const solveButton = document.getElementById("solveButton");
   const loadingIndicator = document.getElementById("loadingIndicator");
   const resultContainer = document.getElementById("resultContainer");
@@ -27,10 +27,7 @@ document.addEventListener("DOMContentLoaded", function () {
     setTimeout(() => {
       // offsetHeight is more reliable for detecting when content shrinks.
       const height = document.body.offsetHeight;
-      window.parent.postMessage(
-        { action: "sparxSolver-resizeIframe", height: height },
-        "*"
-      );
+      window.parent.postMessage({ action: "knewtonSolver-resizeIframe", height: height }, "*");
 
       // Restore scrollbar visibility after the transition in the parent is likely complete.
       // The transition is 0.1s (100ms), so we'll wait a bit longer than that.
@@ -44,17 +41,10 @@ document.addEventListener("DOMContentLoaded", function () {
   const clearBtn = document.getElementById("clearBookworksBtn");
   if (clearBtn) {
     clearBtn.onclick = function () {
-      if (
-        confirm(
-          "Are you sure you want to delete all saved bookworks? This cannot be undone."
-        )
-      ) {
+      if (confirm("Are you sure you want to delete all saved bookworks? This cannot be undone.")) {
         chrome.storage.local.remove("bookworks", () => {
           if (chrome.runtime.lastError) {
-            console.error(
-              "Error clearing bookworks:",
-              chrome.runtime.lastError
-            );
+            console.error("Error clearing bookworks:", chrome.runtime.lastError);
           } else {
             console.log("[Bookwork] All bookworks have been cleared.");
             renderBookworkGallery(); // Refresh the gallery view
@@ -70,7 +60,7 @@ document.addEventListener("DOMContentLoaded", function () {
     // Send a message to the parent window (content script) to close the iframe.
     // We are in an iframe, so window.parent is the host page's window.
     // The content script will be listening for this.
-    window.parent.postMessage({ action: "sparxSolver-closeIframe" }, "*");
+    window.parent.postMessage({ action: "knewtonSolver-closeIframe" }, "*");
   }
 
   // Function to reset solve tab to initial state
@@ -127,7 +117,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const apiKey = apiKeyInput.value.trim();
       if (apiKey) {
         chrome.storage.local.set({ apiKey: apiKey }, () => {
-          console.log("[SparxSolver] API Key saved.");
+          console.log("[KnewtonSolver] API Key saved.");
           hideApiKeyScreen();
         });
       } else {
@@ -185,8 +175,7 @@ document.addEventListener("DOMContentLoaded", function () {
 
           // Only manage finalAnswerScreen and resultContainer if an API key exists
           // and a solve operation might have occurred or could occur.
-          const hasFinalAnswer =
-            finalAnswerDisplay && finalAnswerDisplay.children.length > 0;
+          const hasFinalAnswer = finalAnswerDisplay && finalAnswerDisplay.children.length > 0;
 
           if (finalAnswerScreen) {
             finalAnswerScreen.style.display = hasFinalAnswer ? "block" : "none";
@@ -251,8 +240,7 @@ document.addEventListener("DOMContentLoaded", function () {
     gallery.innerHTML = ""; // Clear only the gallery content
 
     if (!chrome.storage || !chrome.storage.local) {
-      gallery.innerHTML +=
-        '<div style="color:red">chrome.storage.local not available.</div>';
+      gallery.innerHTML += '<div style="color:red">chrome.storage.local not available.</div>';
       return;
     }
     chrome.storage.local.get("bookworks", function (data) {
@@ -354,9 +342,7 @@ document.addEventListener("DOMContentLoaded", function () {
     toggleExplanationBtn.addEventListener("click", () => {
       const isHidden = explanationText.style.display === "none";
       explanationText.style.display = isHidden ? "block" : "none";
-      toggleExplanationBtn.textContent = isHidden
-        ? "Minimise Explanation"
-        : "Expand Explanation";
+      toggleExplanationBtn.textContent = isHidden ? "Minimise Explanation" : "Expand Explanation";
       sendHeightToParent(); // Adjust iframe height when explanation toggles
     });
   }

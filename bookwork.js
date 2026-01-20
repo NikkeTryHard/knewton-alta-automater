@@ -1,12 +1,12 @@
 // Content script to detect the 'Correct!' message
-console.log("[SparxSolver] Content script loaded.");
+console.log("[KnewtonSolver] Content script loaded.");
 
 function showScreenshotOverlay(dataUrl) {
   // Remove any existing overlay
-  const existing = document.getElementById("sparxsolver-screenshot-overlay");
+  const existing = document.getElementById("knewtonsolver-screenshot-overlay");
   if (existing) existing.remove();
   const overlay = document.createElement("div");
-  overlay.id = "sparxsolver-screenshot-overlay";
+  overlay.id = "knewtonsolver-screenshot-overlay";
   overlay.style.position = "fixed";
   overlay.style.top = "20px";
   overlay.style.right = "20px";
@@ -16,21 +16,18 @@ function showScreenshotOverlay(dataUrl) {
   overlay.style.padding = "10px";
   overlay.style.borderRadius = "8px";
   overlay.style.boxShadow = "0 2px 8px rgba(0,0,0,0.2)";
-  overlay.innerHTML = `<div style="text-align:right"><button id="sparxsolver-close-overlay">✖</button></div>`;
+  overlay.innerHTML = `<div style="text-align:right"><button id="knewtonsolver-close-overlay">X</button></div>`;
   const img = document.createElement("img");
   img.src = dataUrl;
   img.style.maxWidth = "400px";
   img.style.maxHeight = "300px";
   overlay.appendChild(img);
   document.body.appendChild(overlay);
-  document.getElementById("sparxsolver-close-overlay").onclick = () =>
-    overlay.remove();
+  document.getElementById("knewtonsolver-close-overlay").onclick = () => overlay.remove();
 }
 
 function blockContinueButton(block) {
-  const btn = document.querySelector(
-    "div._ButtonsContainer_1ylu5_158._Correct_1ylu5_21 a._ButtonBase_nt2r3_1._FocusTarget_1nxry_1._ButtonMd_nt2r3_35._ButtonBlue_nt2r3_76._ButtonContained_nt2r3_111"
-  );
+  const btn = document.querySelector("div._ButtonsContainer_1ylu5_158._Correct_1ylu5_21 a._ButtonBase_nt2r3_1._FocusTarget_1nxry_1._ButtonMd_nt2r3_35._ButtonBlue_nt2r3_76._ButtonContained_nt2r3_111");
   if (btn) {
     if (block) {
       btn.style.pointerEvents = "none";
@@ -97,9 +94,7 @@ function restoreInputs(replaced) {
 function screenshotQuestionDivWithDelay(bookworkCode) {
   blockContinueButton(true);
   setTimeout(() => {
-    const questionDiv = document.querySelector(
-      "div[class*='_Question_'][class*='_5'][class*='_QuestionCentered_'][class*='_56'][class*='_QuestionAnswerOnly_'][class*='_61']"
-    );
+    const questionDiv = document.querySelector("div[class*='_Question_'][class*='_5'][class*='_QuestionCentered_'][class*='_56'][class*='_QuestionAnswerOnly_'][class*='_61']");
     if (!questionDiv) {
       console.log("Question div not found for screenshot.");
       blockContinueButton(false);
@@ -139,45 +134,23 @@ function sendMessageWithRetry(message, retries = 3, delay = 100) {
   chrome.runtime.sendMessage(message, (response) => {
     if (chrome.runtime.lastError) {
       const errorMessage = chrome.runtime.lastError.message;
-      if (
-        errorMessage.includes(
-          "The message port closed before a response was received"
-        ) ||
-        errorMessage.includes(
-          "Could not establish connection. Receiving end does not exist."
-        )
-      ) {
+      if (errorMessage.includes("The message port closed before a response was received") || errorMessage.includes("Could not establish connection. Receiving end does not exist.")) {
         if (retries > 0) {
-          console.warn(
-            `[SparxSolver] Retrying message send, attempts left: ${retries - 1}`
-          );
-          setTimeout(
-            () => sendMessageWithRetry(message, retries - 1, delay * 2),
-            delay
-          ); // Exponential backoff
+          console.warn(`[KnewtonSolver] Retrying message send, attempts left: ${retries - 1}`);
+          setTimeout(() => sendMessageWithRetry(message, retries - 1, delay * 2), delay); // Exponential backoff
         } else {
-          console.error(
-            "[SparxSolver] Failed to send message after multiple retries:",
-            errorMessage
-          );
+          console.error("[KnewtonSolver] Failed to send message after multiple retries:", errorMessage);
           // Optionally, inform the user more directly here if needed
           if (message.action === "saveBookwork") {
-            alert(
-              "Failed to save bookwork. The extension's background service may be refreshing. Please try again in a moment."
-            );
+            alert("Failed to save bookwork. The extension's background service may be refreshing. Please try again in a moment.");
           }
         }
       } else {
-        console.error(
-          "[SparxSolver] Unhandled error sending message:",
-          errorMessage
-        );
+        console.error("[KnewtonSolver] Unhandled error sending message:", errorMessage);
       }
     } else {
       if (response && response.status === "success") {
-        console.log(
-          `[SparxSolver] Bookwork ${response.code} saved successfully.`
-        );
+        console.log(`[KnewtonSolver] Bookwork ${response.code} saved successfully.`);
       }
     }
   });
@@ -193,18 +166,14 @@ function logIfCorrectMessagePresent() {
     console.log("Correct!");
     // Find the bookwork code div
     let bookworkCode = null;
-    const bookworkDiv = document.querySelector(
-      "div._Chip_bu06u_1._Selected_bu06u_13._Boxy_bu06u_75._Filled_bu06u_8._md_bu06u_84"
-    );
+    const bookworkDiv = document.querySelector("div._Chip_bu06u_1._Selected_bu06u_13._Boxy_bu06u_75._Filled_bu06u_8._md_bu06u_84");
     if (bookworkDiv) {
       const match = bookworkDiv.textContent.match(/Bookwork code: (.+)/);
       if (match) {
         bookworkCode = match[1];
         console.log("Bookwork code:", bookworkCode);
       } else {
-        console.log(
-          "Bookwork code div found, but text did not match expected pattern."
-        );
+        console.log("Bookwork code div found, but text did not match expected pattern.");
       }
     } else {
       console.log("Bookwork code div not found.");
