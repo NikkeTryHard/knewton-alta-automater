@@ -19,6 +19,8 @@ document.addEventListener("DOMContentLoaded", function () {
   const toggleExplanationBtn = document.getElementById("toggleExplanationBtn");
   const explanationText = document.getElementById("explanationText");
   const tabHeader = document.getElementById("tabHeader");
+  const autoInputCheckbox = document.getElementById("autoInputCheckbox");
+  const autoSubmitCheckbox = document.getElementById("autoSubmitCheckbox");
 
   function sendHeightToParent() {
     // Hide scrollbars on the iframe's content right before resizing starts
@@ -337,6 +339,34 @@ document.addEventListener("DOMContentLoaded", function () {
   // Preload gallery in case user switches
   renderBookworkGallery();
 
+  // --- Auto-Solve Checkbox Logic ---
+  // Load checkbox states on page load
+  chrome.storage.local.get(["autoInputEnabled", "autoSubmitEnabled"], (data) => {
+    if (autoInputCheckbox) {
+      autoInputCheckbox.checked = data.autoInputEnabled || false;
+    }
+    if (autoSubmitCheckbox) {
+      autoSubmitCheckbox.checked = data.autoSubmitEnabled || false;
+    }
+  });
+
+  // Save checkbox state when changed
+  if (autoInputCheckbox) {
+    autoInputCheckbox.addEventListener("change", () => {
+      chrome.storage.local.set({ autoInputEnabled: autoInputCheckbox.checked }, () => {
+        console.log("[KnewtonSolver] Auto-input setting saved:", autoInputCheckbox.checked);
+      });
+    });
+  }
+
+  if (autoSubmitCheckbox) {
+    autoSubmitCheckbox.addEventListener("change", () => {
+      chrome.storage.local.set({ autoSubmitEnabled: autoSubmitCheckbox.checked }, () => {
+        console.log("[KnewtonSolver] Auto-submit setting saved:", autoSubmitCheckbox.checked);
+      });
+    });
+  }
+
   // --- Explanation Toggle Logic ---
   if (toggleExplanationBtn && explanationText) {
     toggleExplanationBtn.addEventListener("click", () => {
@@ -434,6 +464,23 @@ document.addEventListener("DOMContentLoaded", function () {
             explanationText.style.display = "none";
             toggleExplanationBtn.textContent = "Expand Explanation";
           }
+
+          // --- Auto-Input Answer Logic ---
+          // Check if auto-input is enabled and send message to content script
+          chrome.storage.local.get(["autoInputEnabled", "autoSubmitEnabled"], (settings) => {
+            if (settings.autoInputEnabled) {
+              console.log("[KnewtonSolver] Auto-input enabled, sending answer to content script");
+              // Send message to content script to input the answer
+              window.parent.postMessage(
+                {
+                  action: "knewtonSolver-autoInputAnswer",
+                  responseText: solutionBuffer,
+                  autoSubmit: settings.autoSubmitEnabled || false,
+                },
+                "*",
+              );
+            }
+          });
 
           sendHeightToParent();
           port.disconnect();

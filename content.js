@@ -164,6 +164,30 @@
             iframe.style.height = `${newHeight}px`;
           }
           break;
+        case "knewtonSolver-autoInputAnswer":
+          // Handle auto-input of answers from the popup
+          if (event.data.responseText && window.parseAIResponse && window.inputAnswer) {
+            console.log("[KnewtonSolver] Auto-input message received");
+            const parsedAnswer = window.parseAIResponse(event.data.responseText);
+            if (parsedAnswer && parsedAnswer.answerType) {
+              const inputSuccess = window.inputAnswer(parsedAnswer);
+              console.log("[KnewtonSolver] Auto-input result:", inputSuccess);
+
+              // Auto-submit if enabled and input was successful
+              if (inputSuccess && event.data.autoSubmit && window.clickSubmit) {
+                // Small delay to ensure input is registered before submit
+                setTimeout(() => {
+                  const submitSuccess = window.clickSubmit();
+                  console.log("[KnewtonSolver] Auto-submit result:", submitSuccess);
+                }, 500);
+              }
+            } else {
+              console.warn("[KnewtonSolver] Could not parse answer from AI response");
+            }
+          } else {
+            console.warn("[KnewtonSolver] Auto-input modules not loaded or no response text");
+          }
+          break;
       }
     }
   });
