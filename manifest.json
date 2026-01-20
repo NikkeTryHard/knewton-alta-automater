@@ -16,7 +16,7 @@
   "content_scripts": [
     {
       "matches": ["*://*.knewton.com/*"],
-      "js": ["libs/html2canvas.min.js", "bookwork.js", "content.js"],
+      "js": ["libs/html2canvas.min.js", "bookwork.js", "answer-parser.js", "content.js"],
       "css": ["popup.css"],
       "run_at": "document_idle"
     }
