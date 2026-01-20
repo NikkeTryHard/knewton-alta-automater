@@ -21,6 +21,12 @@ document.addEventListener("DOMContentLoaded", function () {
   const tabHeader = document.getElementById("tabHeader");
   const autoInputCheckbox = document.getElementById("autoInputCheckbox");
   const autoSubmitCheckbox = document.getElementById("autoSubmitCheckbox");
+  const studyTab = document.getElementById("studyTab");
+  const studyTabBtn = document.getElementById("studyTabBtn");
+  const conceptsSummary = document.getElementById("conceptsSummary");
+  const generateSummaryBtn = document.getElementById("generateSummaryBtn");
+  const studySummaryContent = document.getElementById("studySummaryContent");
+  const clearStudyDataBtn = document.getElementById("clearStudyDataBtn");
 
   function sendHeightToParent() {
     // Hide scrollbars on the iframe's content right before resizing starts
@@ -198,9 +204,11 @@ document.addEventListener("DOMContentLoaded", function () {
         }
         solveTab.style.display = "block";
         bookworksTab.style.display = "none";
+        if (studyTab) studyTab.style.display = "none";
 
         solveTabBtn.classList.add("tab-active");
         bookworksTabBtn.classList.remove("tab-active");
+        if (studyTabBtn) studyTabBtn.classList.remove("tab-active");
         sendHeightToParent();
       });
     };
@@ -212,10 +220,31 @@ document.addEventListener("DOMContentLoaded", function () {
       if (resultContainer) resultContainer.style.display = "none"; // Hide result container on bookworks tab
       solveTab.style.display = "none";
       bookworksTab.style.display = "block";
+      if (studyTab) studyTab.style.display = "none";
       solveTabBtn.classList.remove("tab-active");
       bookworksTabBtn.classList.add("tab-active");
+      if (studyTabBtn) studyTabBtn.classList.remove("tab-active");
       renderBookworkGallery(); // This already calls sendHeightToParent
     };
+
+    if (studyTabBtn) {
+      studyTabBtn.onclick = function () {
+        // Hide other tabs and show study tab
+        apiKeyScreen.style.display = "none";
+        solveTab.style.display = "none";
+        bookworksTab.style.display = "none";
+        if (finalAnswerScreen) finalAnswerScreen.style.display = "none";
+        if (resultContainer) resultContainer.style.display = "none";
+        if (studyTab) studyTab.style.display = "block";
+
+        solveTabBtn.classList.remove("tab-active");
+        bookworksTabBtn.classList.remove("tab-active");
+        studyTabBtn.classList.add("tab-active");
+
+        renderConceptsSummary();
+        sendHeightToParent();
+      };
+    }
   }
 
   // Show Solve tab by default, and check API key status for it
@@ -229,8 +258,10 @@ document.addEventListener("DOMContentLoaded", function () {
       }
       solveTab.style.display = "block";
       bookworksTab.style.display = "none";
+      if (studyTab) studyTab.style.display = "none";
       solveTabBtn.classList.add("tab-active");
       bookworksTabBtn.classList.remove("tab-active");
+      if (studyTabBtn) studyTabBtn.classList.remove("tab-active");
       sendHeightToParent();
     });
   }
@@ -338,6 +369,167 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // Preload gallery in case user switches
   renderBookworkGallery();
+
+  // --- Study Summary Functions ---
+  function renderConceptsSummary() {
+    if (!conceptsSummary) return;
+    conceptsSummary.innerHTML = "";
+
+    chrome.storage.local.get("studyQuestions", (data) => {
+      const studyQuestions = data.studyQuestions || [];
+
+      if (studyQuestions.length === 0) {
+        conceptsSummary.innerHTML = "<div>No study data collected yet. Solve some questions first!</div>";
+        if (studySummaryContent) studySummaryContent.innerHTML = "";
+        sendHeightToParent();
+        return;
+      }
+
+      // Aggregate keyConcepts with counts
+      const conceptCounts = {};
+      studyQuestions.forEach((q) => {
+        if (q.keyConcepts && Array.isArray(q.keyConcepts)) {
+          q.keyConcepts.forEach((concept) => {
+            conceptCounts[concept] = (conceptCounts[concept] || 0) + 1;
+          });
+        }
+      });
+
+      // Display question count
+      const countDiv = document.createElement("div");
+      countDiv.style.marginBottom = "10px";
+      countDiv.innerHTML = `<strong>Questions Solved:</strong> ${studyQuestions.length}`;
+      conceptsSummary.appendChild(countDiv);
+
+      // Display concept tags
+      if (Object.keys(conceptCounts).length > 0) {
+        const conceptsLabel = document.createElement("div");
+        conceptsLabel.innerHTML = "<strong>Concepts Covered:</strong>";
+        conceptsLabel.style.marginBottom = "5px";
+        conceptsSummary.appendChild(conceptsLabel);
+
+        const tagsContainer = document.createElement("div");
+        Object.entries(conceptCounts)
+          .sort((a, b) => b[1] - a[1])
+          .forEach(([concept, count]) => {
+            const tag = document.createElement("span");
+            tag.className = "concept-tag";
+            tag.textContent = `${concept} (${count})`;
+            tagsContainer.appendChild(tag);
+          });
+        conceptsSummary.appendChild(tagsContainer);
+      }
+
+      sendHeightToParent();
+    });
+  }
+
+  // Generate Summary Button Handler
+  if (generateSummaryBtn) {
+    generateSummaryBtn.onclick = function () {
+      chrome.storage.local.get("studyQuestions", (data) => {
+        const studyQuestions = data.studyQuestions || [];
+
+        if (studyQuestions.length === 0) {
+          if (studySummaryContent) {
+            studySummaryContent.innerHTML = "No study data available. Solve some questions first!";
+          }
+          sendHeightToParent();
+          return;
+        }
+
+        // Calculate accuracy percentage
+        const correctCount = studyQuestions.filter((q) => q.correct === true).length;
+        const incorrectCount = studyQuestions.filter((q) => q.correct === false).length;
+        const totalAnswered = correctCount + incorrectCount;
+        const accuracy = totalAnswered > 0 ? ((correctCount / totalAnswered) * 100).toFixed(1) : "N/A";
+
+        // Aggregate all concepts
+        const allConcepts = {};
+        const weakConcepts = {};
+
+        studyQuestions.forEach((q) => {
+          if (q.keyConcepts && Array.isArray(q.keyConcepts)) {
+            q.keyConcepts.forEach((concept) => {
+              allConcepts[concept] = (allConcepts[concept] || 0) + 1;
+              // Track weak areas from incorrect answers
+              if (q.correct === false) {
+                weakConcepts[concept] = (weakConcepts[concept] || 0) + 1;
+              }
+            });
+          }
+        });
+
+        // Sort concepts by frequency
+        const sortedConcepts = Object.entries(allConcepts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([concept]) => concept);
+
+        const sortedWeakAreas = Object.entries(weakConcepts)
+          .sort((a, b) => b[1] - a[1])
+          .map(([concept]) => concept);
+
+        // Generate summary text
+        let summary = "=== STUDY GUIDE ===\n\n";
+        summary += `Questions Solved: ${studyQuestions.length}\n`;
+        summary += `Accuracy: ${accuracy}%\n`;
+        summary += `  - Correct: ${correctCount}\n`;
+        summary += `  - Incorrect: ${incorrectCount}\n\n`;
+
+        summary += "--- Concepts to Review ---\n";
+        if (sortedConcepts.length > 0) {
+          sortedConcepts.forEach((concept, i) => {
+            summary += `${i + 1}. ${concept}\n`;
+          });
+        } else {
+          summary += "No concepts recorded.\n";
+        }
+
+        summary += "\n--- Weak Areas (from incorrect answers) ---\n";
+        if (sortedWeakAreas.length > 0) {
+          sortedWeakAreas.forEach((concept, i) => {
+            summary += `${i + 1}. ${concept}\n`;
+          });
+        } else {
+          summary += "No weak areas identified.\n";
+        }
+
+        summary += "\n--- Recommendations ---\n";
+        if (sortedWeakAreas.length > 0) {
+          summary += `Focus on reviewing: ${sortedWeakAreas.slice(0, 3).join(", ")}\n`;
+        }
+        if (accuracy !== "N/A" && parseFloat(accuracy) < 70) {
+          summary += "Consider reviewing the material before attempting more questions.\n";
+        } else if (accuracy !== "N/A" && parseFloat(accuracy) >= 90) {
+          summary += "Great job! You have a strong understanding of these concepts.\n";
+        } else if (accuracy !== "N/A") {
+          summary += "Good progress! Keep practicing to improve your accuracy.\n";
+        }
+
+        if (studySummaryContent) {
+          studySummaryContent.textContent = summary;
+        }
+        sendHeightToParent();
+      });
+    };
+  }
+
+  // Clear Study Data Button Handler
+  if (clearStudyDataBtn) {
+    clearStudyDataBtn.onclick = function () {
+      if (confirm("Are you sure you want to clear all study data? This cannot be undone.")) {
+        chrome.storage.local.remove("studyQuestions", () => {
+          if (chrome.runtime.lastError) {
+            console.error("Error clearing study data:", chrome.runtime.lastError);
+          } else {
+            console.log("[KnewtonSolver] Study data has been cleared.");
+            renderConceptsSummary();
+            if (studySummaryContent) studySummaryContent.innerHTML = "";
+          }
+        });
+      }
+    };
+  }
 
   // --- Auto-Solve Checkbox Logic ---
   // Load checkbox states on page load
