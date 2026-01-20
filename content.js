@@ -51,7 +51,38 @@
   }
 
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === "toggle_ui") {
+    if (request.action === "knewtonSolver-autoInputAnswer") {
+      console.log("[KnewtonSolver] Auto-input message received:", request);
+
+      if (!window.inputAnswer) {
+        console.warn("[KnewtonSolver] inputAnswer function not available");
+        sendResponse({ success: false, error: "inputAnswer not available" });
+        return true;
+      }
+
+      const inputResult = window.inputAnswer(request.parsedAnswer);
+      console.log("[KnewtonSolver] Auto-input result:", inputResult);
+
+      if (inputResult && request.autoSubmit && window.clickSubmit) {
+        // Wait 500ms before submitting to ensure input is registered
+        setTimeout(() => {
+          const submitResult = window.clickSubmit();
+          console.log("[KnewtonSolver] Auto-submit result:", submitResult);
+          sendResponse({
+            success: true,
+            inputResult: inputResult,
+            submitResult: submitResult,
+          });
+        }, 500);
+      } else {
+        sendResponse({
+          success: inputResult,
+          inputResult: inputResult,
+        });
+      }
+
+      return true; // Keep channel open for async response
+    } else if (request.action === "toggle_ui") {
       console.log("[KnewtonSolver] Toggle UI message received.");
       toggleIframe();
       sendResponse({ status: "UI toggled" });
@@ -239,4 +270,48 @@
       return true; // Keep channel open for async response
     }
   });
+
+  /**
+   * Detects whether the submitted answer was correct or incorrect
+   * @returns {Promise<{wasCorrect: boolean|null}>} Result object with wasCorrect flag
+   */
+  function detectAnswerResult() {
+    return new Promise((resolve) => {
+      // Wait 2000ms for the result to appear in the DOM
+      setTimeout(() => {
+        // Success indicators
+        const successSelectors = ['[class*="correct"]', '[class*="Correct"]', '[class*="success"]', '[class*="Success"]', '[class*="right"]', '[class*="Right"]', ".correct-answer", '[data-testid*="correct"]', '[data-testid*="success"]'];
+
+        // Failure indicators
+        const failureSelectors = ['[class*="incorrect"]', '[class*="Incorrect"]', '[class*="wrong"]', '[class*="Wrong"]', '[class*="error"]', '[class*="Error"]', ".incorrect-answer", '[data-testid*="incorrect"]', '[data-testid*="wrong"]'];
+
+        // Check for success indicators
+        for (const selector of successSelectors) {
+          const element = document.querySelector(selector);
+          if (element && element.offsetParent !== null) {
+            console.log("[KnewtonSolver] Detected correct answer via:", selector);
+            resolve({ wasCorrect: true });
+            return;
+          }
+        }
+
+        // Check for failure indicators
+        for (const selector of failureSelectors) {
+          const element = document.querySelector(selector);
+          if (element && element.offsetParent !== null) {
+            console.log("[KnewtonSolver] Detected incorrect answer via:", selector);
+            resolve({ wasCorrect: false });
+            return;
+          }
+        }
+
+        // Could not determine result
+        console.log("[KnewtonSolver] Could not detect answer result");
+        resolve({ wasCorrect: null });
+      }, 2000);
+    });
+  }
+
+  // Export detectAnswerResult to window
+  window.detectAnswerResult = detectAnswerResult;
 })();
