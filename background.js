@@ -38,9 +38,7 @@ chrome.runtime.onConnect.addListener(function (port) {
       if (msg.action === "solveMath") {
         try {
           // Fetch API Key from storage
-          const { apiKey: storedApiKey } = await new Promise((resolve) =>
-            chrome.storage.local.get("apiKey", resolve)
-          );
+          const { apiKey: storedApiKey } = await new Promise((resolve) => chrome.storage.local.get("apiKey", resolve));
 
           if (!storedApiKey) {
             port.postMessage({
@@ -61,17 +59,11 @@ chrome.runtime.onConnect.addListener(function (port) {
             return;
           }
           const dataUrlResponse = await new Promise((resolve) => {
-            chrome.tabs.sendMessage(
-              tab.id,
-              { action: "captureQuestionScreenshot" },
-              (response) => resolve(response)
-            );
+            chrome.tabs.sendMessage(tab.id, { action: "captureQuestionScreenshot" }, (response) => resolve(response));
           });
           if (!dataUrlResponse || dataUrlResponse.error) {
             port.postMessage({
-              error:
-                dataUrlResponse?.error ||
-                "Failed to capture question screenshot.",
+              error: dataUrlResponse?.error || "Failed to capture question screenshot.",
             });
             port.disconnect();
             return;
@@ -121,14 +113,11 @@ chrome.runtime.onConnect.addListener(function (port) {
             ],
           };
           // 2. Stream API Call
-          const response = await fetch(
-            `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:streamGenerateContent?alt=sse&key=${storedApiKey}`,
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(requestBody),
-            }
-          );
+          const response = await fetch(`http://127.0.0.1:8045/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse&key=${storedApiKey}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(requestBody),
+          });
           if (!response.ok || !response.body) {
             port.postMessage({
               error: `API request failed: ${response.status} ${response.statusText}`,
@@ -157,8 +146,7 @@ chrome.runtime.onConnect.addListener(function (port) {
                   if (!data) continue;
                   try {
                     const parsed = JSON.parse(data);
-                    const chunk =
-                      parsed.candidates?.[0]?.content?.parts?.[0]?.text;
+                    const chunk = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
                     if (chunk) {
                       port.postMessage({ chunk });
                     }
@@ -188,9 +176,7 @@ chrome.runtime.onConnect.addListener(function (port) {
 async function captureAndProcessScreenshot(sendResponse) {
   try {
     // Fetch API Key from storage
-    const { apiKey: storedApiKey } = await new Promise((resolve) =>
-      chrome.storage.local.get("apiKey", resolve)
-    );
+    const { apiKey: storedApiKey } = await new Promise((resolve) => chrome.storage.local.get("apiKey", resolve));
 
     if (!storedApiKey) {
       sendResponse({
@@ -260,7 +246,7 @@ async function captureAndProcessScreenshot(sendResponse) {
     };
 
     // 4. Make API Call
-    const GEMINI_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${storedApiKey}`;
+    const GEMINI_API_URL = `http://127.0.0.1:8045/v1beta/models/gemini-2.0-flash:generateContent?key=${storedApiKey}`;
     const response = await fetch(GEMINI_API_URL, {
       method: "POST",
       headers: {
@@ -273,9 +259,7 @@ async function captureAndProcessScreenshot(sendResponse) {
       const errorBody = await response.json();
       console.error("API Error Response:", errorBody);
       sendResponse({
-        error: `API request failed: ${response.status} ${
-          response.statusText
-        }. ${errorBody?.error?.message || "Check console for details."}`,
+        error: `API request failed: ${response.status} ${response.statusText}. ${errorBody?.error?.message || "Check console for details."}`,
       });
       return;
     }
@@ -285,30 +269,19 @@ async function captureAndProcessScreenshot(sendResponse) {
     // 5. Extract Solution
     // The structure of the response needs to be carefully checked against the Gemini API documentation.
     // Assuming the solution is in responseData.candidates[0].content.parts[0].text
-    if (
-      responseData.candidates &&
-      responseData.candidates.length > 0 &&
-      responseData.candidates[0].content &&
-      responseData.candidates[0].content.parts &&
-      responseData.candidates[0].content.parts.length > 0 &&
-      responseData.candidates[0].content.parts[0].text
-    ) {
+    if (responseData.candidates && responseData.candidates.length > 0 && responseData.candidates[0].content && responseData.candidates[0].content.parts && responseData.candidates[0].content.parts.length > 0 && responseData.candidates[0].content.parts[0].text) {
       const solutionText = responseData.candidates[0].content.parts[0].text;
       sendResponse({ solution: solutionText });
     } else {
       console.error("Unexpected API response structure:", responseData);
       // Check for promptFeedback for blocked content
-      if (
-        responseData.promptFeedback &&
-        responseData.promptFeedback.blockReason
-      ) {
+      if (responseData.promptFeedback && responseData.promptFeedback.blockReason) {
         sendResponse({
           error: `AI could not process the request. Reason: ${responseData.promptFeedback.blockReason}. It might be due to safety settings or an unclear image.`,
         });
       } else {
         sendResponse({
-          error:
-            "Could not extract solution from AI response. The response structure might have changed or the content is missing.",
+          error: "Could not extract solution from AI response. The response structure might have changed or the content is missing.",
         });
       }
     }
@@ -320,7 +293,7 @@ async function captureAndProcessScreenshot(sendResponse) {
 
 // Log for debugging when the extension is installed or updated
 chrome.runtime.onInstalled.addListener(() => {
-  console.log("SparxSolver extension installed/updated.");
+  console.log("KnewtonSolver extension installed/updated.");
 });
 
 chrome.action.onClicked.addListener((tab) => {
@@ -328,22 +301,13 @@ chrome.action.onClicked.addListener((tab) => {
   if (tab.url?.startsWith("http")) {
     chrome.tabs.sendMessage(tab.id, { action: "toggle_ui" }, (response) => {
       if (chrome.runtime.lastError) {
-        console.warn(
-          "[SparxSolver] Could not send message to content script, probably not injected yet. Error:",
-          chrome.runtime.lastError.message
-        );
+        console.warn("[KnewtonSolver] Could not send message to content script, probably not injected yet. Error:", chrome.runtime.lastError.message);
       } else {
-        console.log(
-          "[SparxSolver] Sent toggle_ui message, response:",
-          response
-        );
+        console.log("[KnewtonSolver] Sent toggle_ui message, response:", response);
       }
     });
   } else {
-    console.log(
-      "[SparxSolver] Cannot inject UI into non-http/s page:",
-      tab.url
-    );
+    console.log("[KnewtonSolver] Cannot inject UI into non-http/s page:", tab.url);
   }
 });
 
@@ -354,63 +318,35 @@ async function checkUrlForWac(tabId, url) {
   }
 
   if (url && url.endsWith("wac")) {
-    console.log(
-      "[SparxSolver] Current URL ends with wac, attempting to enable pointer events:",
-      url
-    );
+    console.log("[KnewtonSolver] Current URL ends with wac, attempting to enable pointer events:", url);
 
     const sendMessageToContentScript = (isRetry = false) => {
-      chrome.tabs.sendMessage(
-        tabId,
-        { action: "enablePointerEvents" },
-        (response) => {
-          if (chrome.runtime.lastError) {
-            const errorMessage = chrome.runtime.lastError.message;
-            console.warn(
-              `[SparxSolver] ${
-                isRetry ? "Retry " : ""
-              }Send "enablePointerEvents" failed:`,
-              errorMessage
-            );
+      chrome.tabs.sendMessage(tabId, { action: "enablePointerEvents" }, (response) => {
+        if (chrome.runtime.lastError) {
+          const errorMessage = chrome.runtime.lastError.message;
+          console.warn(`[KnewtonSolver] ${isRetry ? "Retry " : ""}Send "enablePointerEvents" failed:`, errorMessage);
 
-            if (
-              !isRetry &&
-              errorMessage &&
-              errorMessage.includes("Could not establish connection")
-            ) {
-              console.log(
-                "[SparxSolver] Content script may not be injected. Attempting programmatic injection..."
-              );
-              chrome.scripting.executeScript(
-                {
-                  target: { tabId: tabId },
-                  files: ["content.js"],
-                },
-                (injectionResults) => {
-                  if (chrome.runtime.lastError) {
-                    console.error(
-                      "[SparxSolver] Failed to inject content script:",
-                      chrome.runtime.lastError.message
-                    );
-                    return;
-                  }
-                  console.log(
-                    "[SparxSolver] Content script injection attempted. Retrying message..."
-                  );
-                  sendMessageToContentScript(true); // Retry sending the message
+          if (!isRetry && errorMessage && errorMessage.includes("Could not establish connection")) {
+            console.log("[KnewtonSolver] Content script may not be injected. Attempting programmatic injection...");
+            chrome.scripting.executeScript(
+              {
+                target: { tabId: tabId },
+                files: ["content.js"],
+              },
+              (injectionResults) => {
+                if (chrome.runtime.lastError) {
+                  console.error("[KnewtonSolver] Failed to inject content script:", chrome.runtime.lastError.message);
+                  return;
                 }
-              );
-            }
-          } else {
-            console.log(
-              `[SparxSolver] Sent "enablePointerEvents" message ${
-                isRetry ? "on retry " : ""
-              }successfully, response:`,
-              response
+                console.log("[KnewtonSolver] Content script injection attempted. Retrying message...");
+                sendMessageToContentScript(true); // Retry sending the message
+              },
             );
           }
+        } else {
+          console.log(`[KnewtonSolver] Sent "enablePointerEvents" message ${isRetry ? "on retry " : ""}successfully, response:`, response);
         }
-      );
+      });
     };
 
     sendMessageToContentScript(); // Initial attempt
@@ -438,17 +374,8 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
     }
   } catch (error) {
     // Gracefully handle cases where tab might not be accessible or was closed
-    if (
-      error &&
-      error.message &&
-      !error.message.includes("No tab with id") &&
-      !error.message.includes("cannot be scripted") &&
-      !error.message.includes("Invalid tab ID")
-    ) {
-      console.warn(
-        "[SparxSolver] Error getting tab info on activation:",
-        error.message
-      );
+    if (error && error.message && !error.message.includes("No tab with id") && !error.message.includes("cannot be scripted") && !error.message.includes("Invalid tab ID")) {
+      console.warn("[KnewtonSolver] Error getting tab info on activation:", error.message);
     }
   }
 });
