@@ -1,25 +1,22 @@
-// Content script to detect the 'Correct!' message
-console.log("[KnewtonSolver] Content script loaded.");
+// Content script to detect correct/incorrect answers and save study data
+console.log("[KnewtonSolver] Bookwork/Study script loaded.");
 
 /**
  * Save a question with topic metadata for study purposes.
  * @param {Object} questionData - The question data to save
- * @param {string} questionData.screenshotUrl - Base64 data URL of the question screenshot
- * @param {string} questionData.answer - The answer value
- * @param {string} questionData.answerType - Type of answer (multiple-choice, numeric, fraction, equation, text)
- * @param {string} [questionData.explanation] - Optional explanation for the answer
- * @param {string[]} [questionData.keyConcepts] - Optional array of key concepts
- * @param {boolean} [questionData.wasCorrect] - Whether the answer was correct
  */
 function saveQuestionForStudy(questionData) {
   const studyQuestion = {
     timestamp: Date.now(),
     screenshotUrl: questionData.screenshotUrl || null,
     answer: questionData.answer || null,
+    answers: questionData.answers || [],
+    questions: questionData.questions || [],
     answerType: questionData.answerType || "unknown",
     explanation: questionData.explanation || null,
     keyConcepts: questionData.keyConcepts || [],
     wasCorrect: questionData.wasCorrect !== undefined ? questionData.wasCorrect : null,
+    questionText: questionData.questionText || "",
   };
 
   chrome.storage.local.get("studyQuestions", (data) => {
@@ -44,33 +41,285 @@ function saveQuestionForStudy(questionData) {
 // Export for use in other scripts
 window.saveQuestionForStudy = saveQuestionForStudy;
 
-function showScreenshotOverlay(dataUrl) {
-  // Remove any existing overlay
-  const existing = document.getElementById("knewtonsolver-screenshot-overlay");
-  if (existing) existing.remove();
-  const overlay = document.createElement("div");
-  overlay.id = "knewtonsolver-screenshot-overlay";
-  overlay.style.position = "fixed";
-  overlay.style.top = "20px";
-  overlay.style.right = "20px";
-  overlay.style.zIndex = "99999";
-  overlay.style.background = "rgba(255,255,255,0.95)";
-  overlay.style.border = "1px solid #888";
-  overlay.style.padding = "10px";
-  overlay.style.borderRadius = "8px";
-  overlay.style.boxShadow = "0 2px 8px rgba(0,0,0,0.2)";
-  overlay.innerHTML = `<div style="text-align:right"><button id="knewtonsolver-close-overlay">X</button></div>`;
-  const img = document.createElement("img");
-  img.src = dataUrl;
-  img.style.maxWidth = "400px";
-  img.style.maxHeight = "300px";
-  overlay.appendChild(img);
-  document.body.appendChild(overlay);
-  document.getElementById("knewtonsolver-close-overlay").onclick = () => overlay.remove();
+/**
+ * Capture screenshot of the full question area
+ * @returns {Promise<string|null>} Data URL of screenshot or null on failure
+ */
+async function captureQuestionScreenshot() {
+  // Find the question container - prioritize larger containers for full context
+  const containerSelectors = [
+    'main[role="main"]', // Main content area
+    "main", // Main element
+    '[role="main"]', // Role-based main
+    ".lrn-assess-content", // Learnosity assess content
+    '[class*="QuestionContainer"]', // Knewton question container
+    'region[aria-label="Question"]', // Question region
+    '[aria-label="Question"]', // Question by aria-label
+    ".lrn_widget", // Learnosity widget container
+    '[class*="_Question_"]', // Knewton question class
+  ];
+
+  let questionContainer = null;
+  for (const selector of containerSelectors) {
+    questionContainer = document.querySelector(selector);
+    if (questionContainer) {
+      console.log("[KnewtonSolver] Found question container:", selector);
+      break;
+    }
+  }
+
+  if (!questionContainer) {
+    // Fallback: use document body but try to exclude header/nav
+    const mainContent = document.querySelector("main") || document.body;
+    questionContainer = mainContent;
+    console.log("[KnewtonSolver] Using fallback container for screenshot");
+  }
+
+  try {
+    // Replace inputs with spans for better screenshot rendering
+    const replaced = replaceInputsWithSpans(questionContainer);
+
+    // Use fullPage-like capture by capturing the entire container
+    const canvas = await html2canvas(questionContainer, {
+      scale: window.devicePixelRatio * 2, // High quality
+      scrollY: -window.scrollY,
+      scrollX: -window.scrollX,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: "#ffffff",
+      logging: false,
+      width: questionContainer.scrollWidth,
+      height: questionContainer.scrollHeight,
+      windowWidth: questionContainer.scrollWidth,
+      windowHeight: questionContainer.scrollHeight,
+    });
+
+    // Restore inputs
+    restoreInputs(replaced);
+
+    // Use PNG for better quality, compress if too large
+    let dataUrl = canvas.toDataURL("image/png");
+
+    // If image is too large (> 2MB), use JPEG with compression
+    if (dataUrl.length > 2 * 1024 * 1024) {
+      dataUrl = canvas.toDataURL("image/jpeg", 0.8);
+      console.log("[KnewtonSolver] Compressed to JPEG, size:", Math.round(dataUrl.length / 1024), "KB");
+    } else {
+      console.log("[KnewtonSolver] Screenshot captured as PNG, size:", Math.round(dataUrl.length / 1024), "KB");
+    }
+
+    return dataUrl;
+  } catch (e) {
+    console.error("[KnewtonSolver] Screenshot capture failed:", e);
+    return null;
+  }
 }
 
+/**
+ * Capture Knewton/Learnosity question result after submission
+ * @returns {Object} The captured result data
+ */
+function captureKnewtonResult() {
+  const result = {
+    timestamp: Date.now(),
+    questions: [],
+    answers: [],
+    wasCorrect: null,
+    questionText: "",
+  };
+
+  // Get question math expressions (first 2 are typically the questions for multi-part)
+  const questionMath = document.querySelectorAll(".lrn_math_static .mq-selectable");
+  const seenQuestions = new Set();
+  questionMath.forEach((el) => {
+    const text = el.textContent?.trim();
+    if (text && !seenQuestions.has(text) && text.includes("=")) {
+      seenQuestions.add(text);
+      result.questions.push(text);
+    }
+  });
+
+  // Get user's answers from MathQuill fields
+  const userAnswers = document.querySelectorAll(".lrn_math_editable .mq-root-block");
+  userAnswers.forEach((el) => {
+    const val = el.textContent?.trim();
+    if (val) result.answers.push(val);
+  });
+
+  // Get overall result - check for Learnosity feedback classes
+  const correctFeedback = document.querySelector('[class*="question-header__correct"], .lrn_correct_icon, [class*="correctIcon"]');
+  const incorrectFeedback = document.querySelector('[class*="question-header__incorrect"], .lrn_incorrect_icon, [class*="incorrectIcon"]');
+
+  if (correctFeedback) {
+    result.wasCorrect = true;
+  } else if (incorrectFeedback) {
+    result.wasCorrect = false;
+  } else {
+    // Check individual response items
+    const responses = document.querySelectorAll(".lrn_cloze_response");
+    const hasCorrect = Array.from(responses).some((r) => r.classList.contains("lrn_correct"));
+    const hasIncorrect = Array.from(responses).some((r) => r.classList.contains("lrn_incorrect"));
+    result.wasCorrect = hasCorrect && !hasIncorrect ? true : hasIncorrect ? false : null;
+  }
+
+  // Get question text/stimulus
+  const stimulusEl = document.querySelector('.lrn_stimulus, [class*="stimulus"], .question-text');
+  result.questionText = stimulusEl?.textContent?.trim() || "";
+
+  return result;
+}
+
+/**
+ * Generate a unique question ID based on URL and content
+ * @returns {string} Unique identifier for the current question
+ */
+function generateQuestionId() {
+  // Use URL path + assignment/question identifiers
+  const url = window.location.href;
+  const urlPath = window.location.pathname;
+
+  // Extract assignment ID from URL if present
+  const assignmentMatch = url.match(/assignment\/([a-f0-9-]+)/i);
+  const assignmentId = assignmentMatch ? assignmentMatch[1] : "";
+
+  // Extract question index or ID from URL
+  const questionMatch = url.match(/question[\/=]?(\d+)/i);
+  const questionIndex = questionMatch ? questionMatch[1] : "";
+
+  // Get any data-question-id attributes
+  const questionEl = document.querySelector("[data-question-id], [data-lrn-question-id]");
+  const dataQuestionId = questionEl?.getAttribute("data-question-id") || questionEl?.getAttribute("data-lrn-question-id") || "";
+
+  // Combine into unique ID
+  const uniqueId = `${urlPath}|${assignmentId}|${questionIndex}|${dataQuestionId}`.replace(/\|+$/, "");
+  console.log("[KnewtonSolver] Generated question ID:", uniqueId);
+  return uniqueId;
+}
+
+/**
+ * Detect when an answer has been submitted and save the result with screenshot
+ */
+let _lastSavedQuestionId = null;
+let _isSaving = false;
+let _saveDebounceTimer = null;
+
+async function detectAndSaveKnewtonResult() {
+  // Check if we're on a result page (has feedback)
+  const hasFeedback = document.querySelector('.lrn_correct, .lrn_incorrect, [class*="question-header__correct"], [class*="question-header__incorrect"]');
+
+  if (!hasFeedback) {
+    // No feedback present - don't spam logs or generate IDs
+    return false;
+  }
+
+  // Prevent concurrent saves
+  if (_isSaving) {
+    return false;
+  }
+
+  // Generate unique question ID only after confirming feedback exists
+  const questionId = generateQuestionId();
+  console.log("[KnewtonSolver] Generated question ID:", questionId);
+
+  // Check in-memory cache first (for same page session)
+  if (_lastSavedQuestionId === questionId) {
+    console.log("[KnewtonSolver] Same question ID, skipping:", questionId);
+    return false;
+  }
+
+  const result = captureKnewtonResult();
+
+  if (result.answers.length === 0) {
+    return false;
+  }
+
+  _isSaving = true;
+
+  // Debounce to prevent rapid-fire saves from MutationObserver
+  if (_saveDebounceTimer) {
+    clearTimeout(_saveDebounceTimer);
+  }
+
+  return new Promise((resolve) => {
+    _saveDebounceTimer = setTimeout(async () => {
+      // Capture screenshot before checking storage
+      console.log("[KnewtonSolver] Capturing question screenshot...");
+      const screenshotUrl = await captureQuestionScreenshot();
+
+      // Check storage for duplicates before saving
+      chrome.storage.local.get("studyQuestions", (data) => {
+        if (chrome.runtime.lastError) {
+          console.error("[KnewtonSolver] Error checking studyQuestions:", chrome.runtime.lastError.message);
+          _isSaving = false;
+          resolve(false);
+          return;
+        }
+
+        const studyQuestions = data.studyQuestions || [];
+
+        // Check if this question ID already exists
+        const isDuplicate = studyQuestions.some((q) => q.questionId === questionId);
+
+        if (isDuplicate) {
+          console.log("[KnewtonSolver] Duplicate question ID found, skipping:", questionId);
+          _lastSavedQuestionId = questionId;
+          _isSaving = false;
+          resolve(false);
+          return;
+        }
+
+        // Save the new result with screenshot and unique ID
+        _lastSavedQuestionId = questionId;
+        const studyQuestion = {
+          questionId: questionId, // Unique identifier
+          timestamp: Date.now(),
+          answers: result.answers,
+          questions: result.questions,
+          wasCorrect: result.wasCorrect,
+          questionText: result.questionText,
+          answerType: result.answers.length > 1 ? "multi_part" : "equation",
+          screenshotUrl: screenshotUrl,
+          url: window.location.href,
+        };
+
+        studyQuestions.push(studyQuestion);
+
+        chrome.storage.local.set({ studyQuestions }, () => {
+          _isSaving = false;
+          if (chrome.runtime.lastError) {
+            console.error("[KnewtonSolver] Error saving studyQuestions:", chrome.runtime.lastError.message);
+            resolve(false);
+          } else {
+            console.log("[KnewtonSolver] Saved:", result.wasCorrect ? "CORRECT" : "INCORRECT", "| ID:", questionId, "| Total:", studyQuestions.length);
+            resolve(true);
+          }
+        });
+      });
+    }, window.CONFIG.DEBOUNCE_MS); // Use config for debounce
+  });
+}
+
+// Export for external use
+window.captureKnewtonResult = captureKnewtonResult;
+window.detectAndSaveKnewtonResult = detectAndSaveKnewtonResult;
+
 function blockContinueButton(block) {
-  const btn = document.querySelector("div._ButtonsContainer_1ylu5_158._Correct_1ylu5_21 a._ButtonBase_nt2r3_1._FocusTarget_1nxry_1._ButtonMd_nt2r3_35._ButtonBlue_nt2r3_76._ButtonContained_nt2r3_111");
+  // CSS Selector Strategy for Continue Button:
+  // 1. Primary: CSS module pattern with partial class matching
+  // 2. Fallback: Semantic class patterns
+  // 3. Last resort: Data attributes or role-based selectors
+  const continueButtonSelectors = [
+    'div[class*="_ButtonsContainer_"][class*="_Correct_"] a[class*="_ButtonBase_"][class*="_ButtonBlue_"]', // CSS module pattern
+    'a[class*="ButtonBlue"][class*="ButtonContained"]', // Partial class match
+    '[class*="correct"] a[class*="button"]', // Semantic fallback
+    '[data-testid="continue-button"]', // Data attribute fallback
+    'a[role="button"][class*="continue"]', // Role-based fallback
+  ];
+  let btn = null;
+  for (const selector of continueButtonSelectors) {
+    btn = document.querySelector(selector);
+    if (btn) break;
+  }
   if (btn) {
     if (block) {
       btn.style.pointerEvents = "none";
@@ -170,7 +419,7 @@ function screenshotQuestionDivWithDelay(bookworkCode) {
         restoreInputs(replaced);
         blockContinueButton(false);
       });
-  }, 500); // 500ms delay
+  }, window.CONFIG.SUBMIT_DELAY_MS); // Use config for delay
 }
 
 function sendMessageWithRetry(message, retries = 3, delay = 100) {
@@ -202,14 +451,42 @@ function sendMessageWithRetry(message, retries = 3, delay = 100) {
 let lastCorrectHandled = false;
 
 function logIfCorrectMessagePresent() {
-  const correctSpan = document.querySelector("span._ResultMessage_1ylu5_132");
+  // CSS Selector Strategy for Result Message:
+  // 1. Primary: CSS module pattern with partial class matching
+  // 2. Fallback: Semantic patterns and data attributes
+  const resultMessageSelectors = [
+    'span[class*="_ResultMessage_"]', // CSS module pattern
+    '[class*="resultMessage"]', // Semantic fallback
+    '[class*="ResultMessage"]', // Case variant
+    '[data-testid="result-message"]', // Data attribute fallback
+  ];
+  let correctSpan = null;
+  for (const selector of resultMessageSelectors) {
+    correctSpan = document.querySelector(selector);
+    if (correctSpan && correctSpan.textContent.trim() === "Correct!") break;
+    correctSpan = null; // Reset if text doesn't match
+  }
   if (correctSpan && correctSpan.textContent.trim() === "Correct!") {
     if (lastCorrectHandled) return; // Prevent repeat
     lastCorrectHandled = true;
     console.log("Correct!");
     // Find the bookwork code div
+    // CSS Selector Strategy for Bookwork Code Div:
+    // 1. Primary: CSS module pattern with partial class matching
+    // 2. Fallback: Semantic patterns and data attributes
+    const bookworkCodeSelectors = [
+      'div[class*="_Chip_"][class*="_Selected_"]', // CSS module pattern
+      '[class*="chip"][class*="selected"]', // Semantic fallback (lowercase)
+      '[class*="Chip"][class*="Selected"]', // Semantic fallback (capitalized)
+      '[data-testid="bookwork-code"]', // Data attribute fallback
+      '[data-testid*="bookwork"]', // Partial data attribute match
+    ];
     let bookworkCode = null;
-    const bookworkDiv = document.querySelector("div._Chip_bu06u_1._Selected_bu06u_13._Boxy_bu06u_75._Filled_bu06u_8._md_bu06u_84");
+    let bookworkDiv = null;
+    for (const selector of bookworkCodeSelectors) {
+      bookworkDiv = document.querySelector(selector);
+      if (bookworkDiv) break;
+    }
     if (bookworkDiv) {
       const match = bookworkDiv.textContent.match(/Bookwork code: (.+)/);
       if (match) {
@@ -230,8 +507,11 @@ function logIfCorrectMessagePresent() {
 
 // Run once on load
 logIfCorrectMessagePresent();
-// Optionally, observe for changes in case the element appears later
+detectAndSaveKnewtonResult();
+
+// Observe for changes in case the element appears later
 const observer = new MutationObserver(() => {
   logIfCorrectMessagePresent();
+  detectAndSaveKnewtonResult();
 });
 observer.observe(document.body, { childList: true, subtree: true });

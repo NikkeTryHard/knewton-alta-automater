@@ -18,6 +18,9 @@
     console.log("[KnewtonSolver] Inputting answer of type:", parsedAnswer.answerType);
 
     switch (parsedAnswer.answerType.toLowerCase()) {
+      case "multi_part":
+        return inputMultiPart(parsedAnswer.multipleAnswers);
+
       case "multiple_choice":
       case "multiplechoice":
       case "choice":
@@ -48,6 +51,59 @@
         }
         return false;
     }
+  }
+
+  /**
+   * Handles multi-part questions with multiple input fields
+   * @param {Array<string>} answers - Array of answers for each part
+   * @returns {boolean} True if all inputs were successful
+   */
+  function inputMultiPart(answers) {
+    if (!answers || !Array.isArray(answers) || answers.length === 0) {
+      console.warn("[KnewtonSolver] inputMultiPart: No answers provided");
+      return false;
+    }
+
+    console.log("[KnewtonSolver] Inputting multi-part answers:", answers);
+
+    // Find all MathQuill input fields
+    const mqFields = document.querySelectorAll(".mq-editable-field");
+    console.log("[KnewtonSolver] Found", mqFields.length, "MathQuill fields");
+
+    if (mqFields.length === 0) {
+      // Fallback to regular text inputs
+      const textInputs = document.querySelectorAll('input[type="text"]:not([readonly])');
+      console.log("[KnewtonSolver] No MathQuill fields, found", textInputs.length, "text inputs");
+
+      if (textInputs.length === 0) {
+        console.warn("[KnewtonSolver] No input fields found for multi-part answer");
+        return false;
+      }
+
+      let success = true;
+      for (let i = 0; i < Math.min(answers.length, textInputs.length); i++) {
+        const input = textInputs[i];
+        setInputValue(input, answers[i]);
+        console.log(`[KnewtonSolver] Set text input ${i} to:`, answers[i]);
+      }
+      return success;
+    }
+
+    // Input into each MathQuill field
+    let allSuccess = true;
+    for (let i = 0; i < Math.min(answers.length, mqFields.length); i++) {
+      const field = mqFields[i];
+      const answer = answers[i];
+      console.log(`[KnewtonSolver] Setting MathQuill field ${i} to:`, answer);
+
+      const success = setMathQuillLatex(field, answer);
+      if (!success) {
+        console.warn(`[KnewtonSolver] Failed to set MathQuill field ${i}`);
+        allSuccess = false;
+      }
+    }
+
+    return allSuccess;
   }
 
   /**
@@ -134,20 +190,8 @@
     const stringValue = String(value);
     console.log("[KnewtonSolver] Entering numeric value:", stringValue);
 
-    // Try various selectors for numeric input fields
-    const selectors = [
-      'input[type="number"]',
-      'input[type="text"][inputmode="numeric"]',
-      'input[type="text"][inputmode="decimal"]',
-      '[data-testid="numeric-input"]',
-      '[data-testid="answer-input"]',
-      'input[class*="numeric"]',
-      'input[class*="Numeric"]',
-      'input[class*="answer"]',
-      'input[class*="Answer"]',
-      // Generic text inputs that might be for numbers
-      'input[type="text"]:not([readonly])',
-    ];
+    // Use shared INPUT_SELECTORS from utils.js
+    const selectors = window.INPUT_SELECTORS ? window.INPUT_SELECTORS.numeric : ['input[type="number"]', 'input[type="text"][inputmode="numeric"]', 'input[type="text"][inputmode="decimal"]', '[data-testid="numeric-input"]', '[data-testid="answer-input"]', 'input[class*="numeric"]', 'input[class*="answer"]', 'input[type="text"]:not([readonly])'];
 
     for (const selector of selectors) {
       const input = document.querySelector(selector);
@@ -208,8 +252,8 @@
   }
 
   /**
-   * Handles MathQuill fields with keyboard simulation
-   * @param {string} equation - The equation/expression to enter
+   * Handles MathQuill fields using the MathQuill API
+   * @param {string} equation - The LaTeX equation/expression to enter
    * @returns {boolean} True if successful
    */
   function inputEquation(equation) {
@@ -220,52 +264,165 @@
 
     console.log("[KnewtonSolver] Entering equation:", equation);
 
-    // Try to find MathQuill or math input fields
-    const mathSelectors = [
-      ".mq-editable-field",
-      ".mq-textarea textarea",
-      '[data-testid="math-input"]',
-      '[data-testid="equation-input"]',
-      '[class*="MathQuill"]',
-      '[class*="mathquill"]',
-      '[class*="math-input"]',
-      '[class*="MathInput"]',
-      // Desmos or similar
-      '[class*="dcg-mathquill"]',
-      ".dcg-mq-editable-field",
-    ];
+    // Try to find MathQuill editable field
+    const mathSelectors = [".mq-editable-field", '[class*="dcg-mq-editable-field"]', '[class*="MathQuill"]', '[class*="mathquill"]'];
 
+    let mathFieldElement = null;
     for (const selector of mathSelectors) {
-      const mathField = document.querySelector(selector);
-      if (mathField) {
-        // For MathQuill, we need to focus and type
-        mathField.focus();
+      mathFieldElement = document.querySelector(selector);
+      if (mathFieldElement) {
+        console.log("[KnewtonSolver] Found MathQuill element with selector:", selector);
+        break;
+      }
+    }
 
-        // Try to find the actual textarea inside MathQuill
-        const textarea = mathField.querySelector("textarea") || mathField;
-
-        if (textarea) {
-          // Clear existing content
-          textarea.value = "";
-
-          // Simulate typing each character
-          for (const char of equation) {
-            simulateKeyPress(textarea, char);
-          }
-
-          // Dispatch change events
-          textarea.dispatchEvent(new Event("input", { bubbles: true }));
-          textarea.dispatchEvent(new Event("change", { bubbles: true }));
-
-          console.log("[KnewtonSolver] Entered equation in MathQuill field");
-          return true;
-        }
+    if (mathFieldElement) {
+      // Try using MathQuill API directly
+      const success = setMathQuillLatex(mathFieldElement, equation);
+      if (success) {
+        console.log("[KnewtonSolver] Successfully set LaTeX via MathQuill API");
+        return true;
       }
     }
 
     // Fallback: Try regular text input
     console.log("[KnewtonSolver] No MathQuill field found, trying text input");
     return inputText(equation);
+  }
+
+  /**
+   * Sets LaTeX in a MathQuill field using Learnosity keyboard buttons
+   * @param {HTMLElement} element - The MathQuill editable field element
+   * @param {string} latex - The LaTeX to set
+   * @returns {boolean} True if successful
+   */
+  function setMathQuillLatex(element, latex) {
+    try {
+      // Focus the field first
+      const textarea = element.querySelector("textarea");
+      if (textarea) {
+        textarea.focus();
+        console.log("[KnewtonSolver] Focused MathQuill textarea");
+      }
+
+      // Use Learnosity keyboard button clicking method
+      const keyboard = document.querySelector(".lrn-formula-keyboard");
+      if (keyboard) {
+        console.log("[KnewtonSolver] Found Learnosity keyboard, using button clicks");
+        return inputViaKeyboardButtons(keyboard, latex);
+      }
+
+      // Fallback: Try direct MathQuill API methods
+      const MQ = window.MathQuill || window.MQ;
+      if (MQ) {
+        console.log("[KnewtonSolver] Trying MathQuill API");
+        const mqInterface = typeof MQ.getInterface === "function" ? MQ.getInterface(2) : MQ;
+        const mathField = mqInterface.MathField ? mqInterface.MathField(element) : null;
+        if (mathField && typeof mathField.latex === "function") {
+          mathField.latex(latex);
+          console.log("[KnewtonSolver] Set LaTeX via MQ.MathField().latex()");
+          return true;
+        }
+      }
+
+      console.warn("[KnewtonSolver] No input method available for MathQuill");
+      return false;
+    } catch (e) {
+      console.error("[KnewtonSolver] Error setting MathQuill LaTeX:", e);
+      return false;
+    }
+  }
+
+  /**
+   * Inputs text by clicking Learnosity formula keyboard buttons
+   * @param {HTMLElement} keyboard - The keyboard element
+   * @param {string} text - The text/LaTeX to input
+   * @returns {boolean} True if successful
+   */
+  function inputViaKeyboardButtons(keyboard, text) {
+    console.log("[KnewtonSolver] Inputting via keyboard buttons:", text);
+
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+
+      // Skip newlines and carriage returns - they break selectors
+      if (char === "\n" || char === "\r") {
+        console.log("[KnewtonSolver] Skipping newline character");
+        continue;
+      }
+
+      // Skip LaTeX braces - they're structural
+      if (char === "{" || char === "}") {
+        // Move right to navigate through MathQuill structure
+        if (char === "}") {
+          const rightBtn = keyboard.querySelector('[data-mq-value="Right"]');
+          if (rightBtn) rightBtn.click();
+        }
+        continue;
+      }
+
+      // Skip backslash - handle LaTeX commands
+      if (char === "\\") {
+        // Look ahead for LaTeX command
+        let cmdEnd = i + 1;
+        while (cmdEnd < text.length && /[a-zA-Z]/.test(text[cmdEnd])) {
+          cmdEnd++;
+        }
+        const cmd = text.substring(i, cmdEnd);
+        console.log("[KnewtonSolver] Found LaTeX command:", cmd);
+
+        // Map common LaTeX commands to button values
+        const cmdMap = {
+          "\\frac": { cmd: "write", val: "\\frac{}{}" },
+          "\\sqrt": { cmd: "cmd", val: "\\sqrt" },
+          "\\pi": { cmd: "write", val: "\\pi" },
+          "\\sin": { cmd: "write", val: "\\sin" },
+          "\\cos": { cmd: "write", val: "\\cos" },
+          "\\tan": { cmd: "write", val: "\\tan" },
+          "\\infty": { cmd: "write", val: "\\infinity" },
+          "\\pm": { cmd: "write", val: "\\pm" },
+          "\\degree": { cmd: "write", val: "\\degree" },
+        };
+
+        if (cmdMap[cmd]) {
+          const btn = keyboard.querySelector(`[data-mq-value="${cmdMap[cmd].val}"]`);
+          if (btn) {
+            btn.click();
+            console.log("[KnewtonSolver] Clicked LaTeX button:", cmd);
+          }
+        }
+
+        i = cmdEnd - 1; // Skip past the command
+        continue;
+      }
+
+      // Handle regular characters
+      let btn = keyboard.querySelector(`[data-mq-value="${char}"]`);
+
+      // Special character handling
+      if (!btn && char === "^") {
+        btn = keyboard.querySelector('[data-mq-command="cmd"][data-mq-value="^"]');
+      }
+      if (!btn && char === "_") {
+        btn = keyboard.querySelector('[data-mq-command="cmd"][data-mq-value="_"]');
+      }
+      if (!btn && char === "(") {
+        btn = keyboard.querySelector('[data-mq-command="cmd"][data-mq-value="("]');
+      }
+      if (!btn && char === ")") {
+        // Close parentheses by moving right
+        btn = keyboard.querySelector('[data-mq-value="Right"]');
+      }
+
+      if (btn) {
+        btn.click();
+        console.log("[KnewtonSolver] Clicked button for:", char);
+      } else {
+        console.warn("[KnewtonSolver] No button found for:", char);
+      }
+    }
+
+    return true;
   }
 
   /**
@@ -282,8 +439,8 @@
     const stringText = String(text);
     console.log("[KnewtonSolver] Entering text:", stringText.substring(0, 50) + (stringText.length > 50 ? "..." : ""));
 
-    // Try various selectors for text input fields
-    const selectors = ['[data-testid="text-input"]', '[data-testid="answer-input"]', '[data-testid="response-input"]', 'textarea[class*="answer"]', 'textarea[class*="Answer"]', 'input[type="text"][class*="answer"]', 'input[type="text"][class*="Answer"]', "textarea:not([readonly])", 'input[type="text"]:not([readonly])'];
+    // Use shared INPUT_SELECTORS from utils.js
+    const selectors = window.INPUT_SELECTORS ? window.INPUT_SELECTORS.text : ['[data-testid="text-input"]', '[data-testid="answer-input"]', "textarea:not([readonly])", 'input[type="text"]:not([readonly])'];
 
     for (const selector of selectors) {
       const input = document.querySelector(selector);
@@ -373,47 +530,6 @@
     input.dispatchEvent(new Event("input", { bubbles: true }));
     input.dispatchEvent(new Event("change", { bubbles: true }));
     input.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true }));
-  }
-
-  /**
-   * Helper function to simulate key press for MathQuill
-   * @param {HTMLElement} element - The element to type into
-   * @param {string} char - The character to type
-   */
-  function simulateKeyPress(element, char) {
-    const keydownEvent = new KeyboardEvent("keydown", {
-      key: char,
-      code: `Key${char.toUpperCase()}`,
-      charCode: char.charCodeAt(0),
-      keyCode: char.charCodeAt(0),
-      which: char.charCodeAt(0),
-      bubbles: true,
-    });
-
-    const keypressEvent = new KeyboardEvent("keypress", {
-      key: char,
-      code: `Key${char.toUpperCase()}`,
-      charCode: char.charCodeAt(0),
-      keyCode: char.charCodeAt(0),
-      which: char.charCodeAt(0),
-      bubbles: true,
-    });
-
-    const keyupEvent = new KeyboardEvent("keyup", {
-      key: char,
-      code: `Key${char.toUpperCase()}`,
-      charCode: char.charCodeAt(0),
-      keyCode: char.charCodeAt(0),
-      which: char.charCodeAt(0),
-      bubbles: true,
-    });
-
-    element.dispatchEvent(keydownEvent);
-    element.dispatchEvent(keypressEvent);
-    element.dispatchEvent(keyupEvent);
-
-    // Also dispatch input event
-    element.dispatchEvent(new InputEvent("input", { data: char, bubbles: true }));
   }
 
   // Export to window for use by other content scripts

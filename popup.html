@@ -7,74 +7,164 @@
     <link rel="stylesheet" href="libs/katex.min.css" />
   </head>
   <body>
-    <div id="header">
-      <p id="heading">Knewton Solver</p>
-      <button id="changeApiKeyButton">Change API Key</button>
-      <div id="headerCloseBtn" class="close-btn">&times;</div>
-    </div>
-    <div id="tabHeader">
-      <div id="solveTabBtn" class="tab-btn tab-active">Solve</div>
-      <div id="bookworksTabBtn" class="tab-btn">Bookworks</div>
-      <div id="studyTabBtn" class="tab-btn">Study</div>
-    </div>
-    <div id="solveTab">
-      <div id="apiKeyScreen">
-        <h3>Enter API Key</h3>
-        <input type="password" id="apiKeyInput" placeholder="Enter your API Key" />
-        <button id="saveApiKeyButton">Save API Key</button>
-      </div>
-      <button id="solveButton">Solve Math Problem</button>
-      <div id="autoSolveOptions">
-        <label>
-          <input type="checkbox" id="autoInputCheckbox" />
-          Auto-input answer after solving
-        </label>
-        <label>
-          <input type="checkbox" id="autoSubmitCheckbox" />
-          Auto-submit after input
-        </label>
-      </div>
-      <div id="loadingIndicator">Loading...</div>
-      <div id="resultContainer"></div>
-    </div>
-    <div id="bookworksTab">
-      <div class="gallery-header">
-        <h3>Saved Bookworks</h3>
-        <button id="clearBookworksBtn">Clear</button>
-      </div>
-      <div id="bookworkGallery"></div>
-    </div>
-    <div id="studyTab" class="tab-content" style="display: none">
-      <h3>Study Summary</h3>
-      <div id="conceptsSummary"></div>
-      <button id="generateSummaryBtn" class="solve-btn">Generate Study Guide</button>
-      <div id="studySummaryContent"></div>
-      <button id="clearStudyDataBtn" class="clear-btn">Clear Study Data</button>
+    <div class="app-container">
+      <!-- Header -->
+      <header class="header">
+        <div class="header-left">
+          <div class="logo">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M12 2L2 7l10 5 10-5-10-5z" />
+              <path d="M2 17l10 5 10-5" />
+              <path d="M2 12l10 5 10-5" />
+            </svg>
+            <span>Knewton Solver</span>
+          </div>
+        </div>
+        <div class="header-right">
+          <button id="changeApiKeyButton" class="icon-btn" title="API Key">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+            </svg>
+          </button>
+          <button id="headerCloseBtn" class="icon-btn close" title="Close">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Tabs -->
+      <nav class="tabs">
+        <button id="solveTabBtn" class="tab" data-tab="solve">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="12" cy="12" r="10" />
+            <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span>Solve</span>
+        </button>
+        <button id="bookworksTabBtn" class="tab" data-tab="bookworks">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+            <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+          </svg>
+          <span>History</span>
+        </button>
+        <button id="studyTabBtn" class="tab" data-tab="study">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+            <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+          </svg>
+          <span>Study</span>
+        </button>
+      </nav>
+
+      <!-- Content -->
+      <main class="content">
+        <!-- Solve Tab -->
+        <div id="solveTab" class="tab-panel">
+          <!-- API Key Screen -->
+          <div id="apiKeyScreen" class="card api-key-card">
+            <div class="card-icon">
+              <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+                <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4" />
+              </svg>
+            </div>
+            <h3>Enter API Key</h3>
+            <p class="text-muted">Required to connect to the AI solver</p>
+            <input type="password" id="apiKeyInput" class="input" placeholder="sk-..." />
+            <button id="saveApiKeyButton" class="btn btn-primary">Save & Continue</button>
+          </div>
+
+          <!-- Solve Button -->
+          <button id="solveButton" class="solve-btn">
+            <div class="solve-btn-content">
+              <svg class="solve-icon" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polygon points="5 3 19 12 5 21 5 3" />
+              </svg>
+              <span>Solve Problem</span>
+            </div>
+            <div class="solve-btn-loader">
+              <div class="spinner"></div>
+              <span>Solving...</span>
+            </div>
+          </button>
+
+          <!-- Options -->
+          <div id="autoSolveOptions" class="options-card">
+            <label class="toggle-option">
+              <input type="checkbox" id="autoInputCheckbox" />
+              <span class="toggle-slider"></span>
+              <span class="toggle-label">Auto-input answer</span>
+            </label>
+            <label class="toggle-option">
+              <input type="checkbox" id="autoSubmitCheckbox" />
+              <span class="toggle-slider"></span>
+              <span class="toggle-label">Auto-submit</span>
+            </label>
+          </div>
+
+          <!-- Simple Answer Display -->
+          <div id="answerDisplay" class="answer-simple"></div>
+        </div>
+
+        <!-- Bookworks Tab -->
+        <div id="bookworksTab" class="tab-panel">
+          <div class="panel-header">
+            <h3>Saved Solutions</h3>
+            <button id="clearBookworksBtn" class="btn btn-ghost btn-sm">Clear All</button>
+          </div>
+          <div id="bookworkGallery" class="gallery"></div>
+          <div class="empty-state" id="bookworksEmpty">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1">
+              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
+            </svg>
+            <p>No saved solutions yet</p>
+          </div>
+        </div>
+
+        <!-- Study Tab -->
+        <div id="studyTab" class="tab-panel">
+          <div class="panel-header">
+            <h3>Study History</h3>
+            <button id="clearStudyDataBtn" class="btn btn-ghost btn-sm">Clear All</button>
+          </div>
+          <div id="studyStats" class="study-stats"></div>
+          <div id="studyQuestionsList" class="study-questions-list"></div>
+        </div>
+      </main>
+
+      <!-- Status Bar -->
+      <footer class="status-bar">
+        <div id="statusIndicator" class="status-idle">
+          <span class="status-dot"></span>
+          <span class="status-text">Ready</span>
+        </div>
+      </footer>
     </div>
 
     <!-- Image Preview Modal -->
-    <div id="imagePreviewModal">
-      <span class="modal-close">&times;</span>
-      <img class="modal-content" id="modalImage" alt="Enlarged Bookwork" />
-      <div class="zoom-controls">
-        <button id="zoomOutBtn">-</button>
-        <button id="zoomInBtn">+</button>
-      </div>
-    </div>
-
-    <!-- Final Answer Screen -->
-    <div id="finalAnswerScreen">
-      <div id="finalAnswerDisplay"></div>
-      <div id="explanationContainer">
-        <button id="toggleExplanationBtn">Expand Explanation</button>
-        <div id="explanationText">
-          <!-- Explanation will be populated here by popup.js -->
+    <div id="imagePreviewModal" class="modal">
+      <div class="modal-backdrop"></div>
+      <div class="modal-content">
+        <button class="modal-close">&times;</button>
+        <img id="modalImage" alt="Preview" />
+        <div class="zoom-controls">
+          <button id="zoomOutBtn">-</button>
+          <span id="zoomLevel">100%</span>
+          <button id="zoomInBtn">+</button>
         </div>
       </div>
     </div>
 
     <script src="libs/katex.min.js"></script>
     <script src="libs/auto-render.min.js"></script>
+    <script src="config.js"></script>
+    <script src="utils.js"></script>
+    <script src="answer-parser.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>

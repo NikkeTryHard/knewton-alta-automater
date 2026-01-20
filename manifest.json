@@ -3,7 +3,7 @@
   "name": "KnewtonSolver",
   "version": "1.0.0",
   "description": "Solves math problems from screenshots using AI.",
-  "permissions": ["activeTab", "scripting", "storage", "tabs"],
+  "permissions": ["activeTab", "scripting", "storage"],
   "host_permissions": ["http://127.0.0.1:8045/*", "*://*.knewton.com/*"],
   "action": {
     "default_icon": {
@@ -16,8 +16,7 @@
   "content_scripts": [
     {
       "matches": ["*://*.knewton.com/*"],
-      "js": ["libs/html2canvas.min.js", "bookwork.js", "answer-parser.js", "answer-input.js", "content.js"],
-      "css": ["popup.css"],
+      "js": ["config.js", "utils.js", "libs/html2canvas.min.js", "bookwork.js", "answer-parser.js", "answer-input.js", "content.js"],
       "run_at": "document_idle"
     }
   ],
@@ -26,7 +25,7 @@
   },
   "web_accessible_resources": [
     {
-      "resources": ["libs/html2canvas.min.js", "popup.html", "systemprompt.txt"],
+      "resources": ["libs/html2canvas.min.js", "popup.html", "study.html", "systemprompt.txt"],
       "matches": ["*://*.knewton.com/*"]
     }
   ]

@@ -1,5 +1,8 @@
 // background.js
 
+// Import config for service worker context
+importScripts("config.js");
+
 // Function to load system prompt from file
 async function loadSystemPrompt() {
   try {
@@ -10,6 +13,41 @@ async function loadSystemPrompt() {
     console.error("Failed to load system prompt:", error);
     return "You are an expert AI assistant configured to solve UK GCSE Maths problems."; // Fallback prompt
   }
+}
+
+/**
+ * Builds the API request body for the AI solver
+ * @param {string} base64ImageData - Base64 encoded image data (without the data URL prefix)
+ * @param {string} systemPrompt - The system prompt text
+ * @param {boolean} stream - Whether to enable streaming (default: false)
+ * @returns {Object} The request body object
+ */
+function buildApiRequestBody(base64ImageData, systemPrompt, stream = false) {
+  const requestBody = {
+    model: CONFIG.MODEL_NAME,
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: systemPrompt },
+          {
+            type: "image_url",
+            image_url: {
+              url: `data:image/png;base64,${base64ImageData}`,
+            },
+          },
+        ],
+      },
+    ],
+    temperature: 0.1,
+    max_tokens: 4096,
+  };
+
+  if (stream) {
+    requestBody.stream = true;
+  }
+
+  return requestBody;
 }
 
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -72,50 +110,15 @@ chrome.runtime.onConnect.addListener(function (port) {
           const base64ImageData = dataUrl.split(",")[1];
 
           const detailedPrompt = await loadSystemPrompt();
-          const requestBody = {
-            contents: [
-              {
-                parts: [
-                  { text: detailedPrompt },
-                  {
-                    inlineData: {
-                      mimeType: "image/png",
-                      data: base64ImageData,
-                    },
-                  },
-                ],
-              },
-            ],
-            generationConfig: {
-              temperature: 0.3,
-              topK: 32,
-              topP: 1,
-              maxOutputTokens: 4096,
-              stopSequences: [],
-            },
-            safetySettings: [
-              {
-                category: "HARM_CATEGORY_HARASSMENT",
-                threshold: "BLOCK_MEDIUM_AND_ABOVE",
-              },
-              {
-                category: "HARM_CATEGORY_HATE_SPEECH",
-                threshold: "BLOCK_MEDIUM_AND_ABOVE",
-              },
-              {
-                category: "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-                threshold: "BLOCK_MEDIUM_AND_ABOVE",
-              },
-              {
-                category: "HARM_CATEGORY_DANGEROUS_CONTENT",
-                threshold: "BLOCK_MEDIUM_AND_ABOVE",
-              },
-            ],
-          };
-          // 2. Stream API Call
-          const response = await fetch(`http://127.0.0.1:8045/v1beta/models/gemini-2.0-flash:streamGenerateContent?alt=sse&key=${storedApiKey}`, {
+          // Build request body using helper function
+          const requestBody = buildApiRequestBody(base64ImageData, detailedPrompt, true);
+          // 2. Stream API Call (OpenAI-compatible)
+          const response = await fetch(`${CONFIG.API_URL}/v1/chat/completions`, {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${storedApiKey}`,
+            },
             body: JSON.stringify(requestBody),
           });
           if (!response.ok || !response.body) {
@@ -146,7 +149,8 @@ chrome.runtime.onConnect.addListener(function (port) {
                   if (!data) continue;
                   try {
                     const parsed = JSON.parse(data);
-                    const chunk = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
+                    // OpenAI format: choices[0].delta.content
+                    const chunk = parsed.choices?.[0]?.delta?.content;
                     if (chunk) {
                       port.postMessage({ chunk });
                     }
@@ -199,58 +203,15 @@ async function captureAndProcessScreenshot(sendResponse) {
 
     const detailedPrompt = await loadSystemPrompt();
 
-    // 3. Construct API Request
-    const requestBody = {
-      contents: [
-        {
-          parts: [
-            {
-              text: detailedPrompt,
-            },
-            {
-              inlineData: {
-                mimeType: "image/png",
-                data: base64ImageData,
-              },
-            },
-          ],
-        },
-      ],
-      generationConfig: {
-        // Optional: customize as needed
-        temperature: 0.3,
-        topK: 32,
-        topP: 1,
-        maxOutputTokens: 4096, // Adjust as needed
-        stopSequences: [],
-      },
-      safetySettings: [
-        // Optional: Adjust safety settings
-        {
-          category: "HARM_CATEGORY_HARASSMENT",
-          threshold: "BLOCK_MEDIUM_AND_ABOVE",
-        },
-        {
-          category: "HARM_CATEGORY_HATE_SPEECH",
-          threshold: "BLOCK_MEDIUM_AND_ABOVE",
-        },
-        {
-          category: "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-          threshold: "BLOCK_MEDIUM_AND_ABOVE",
-        },
-        {
-          category: "HARM_CATEGORY_DANGEROUS_CONTENT",
-          threshold: "BLOCK_MEDIUM_AND_ABOVE",
-        },
-      ],
-    };
+    // 3. Construct API Request using helper function
+    const requestBody = buildApiRequestBody(base64ImageData, detailedPrompt, false);
 
-    // 4. Make API Call
-    const GEMINI_API_URL = `http://127.0.0.1:8045/v1beta/models/gemini-2.0-flash:generateContent?key=${storedApiKey}`;
-    const response = await fetch(GEMINI_API_URL, {
+    // 4. Make API Call (OpenAI-compatible)
+    const response = await fetch(`${CONFIG.API_URL}/v1/chat/completions`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
+        Authorization: `Bearer ${storedApiKey}`,
       },
       body: JSON.stringify(requestBody),
     });
@@ -266,24 +227,16 @@ async function captureAndProcessScreenshot(sendResponse) {
 
     const responseData = await response.json();
 
-    // 5. Extract Solution
-    // The structure of the response needs to be carefully checked against the Gemini API documentation.
-    // Assuming the solution is in responseData.candidates[0].content.parts[0].text
-    if (responseData.candidates && responseData.candidates.length > 0 && responseData.candidates[0].content && responseData.candidates[0].content.parts && responseData.candidates[0].content.parts.length > 0 && responseData.candidates[0].content.parts[0].text) {
-      const solutionText = responseData.candidates[0].content.parts[0].text;
+    // 5. Extract Solution (OpenAI format)
+    // OpenAI format: choices[0].message.content
+    if (responseData.choices && responseData.choices.length > 0 && responseData.choices[0].message && responseData.choices[0].message.content) {
+      const solutionText = responseData.choices[0].message.content;
       sendResponse({ solution: solutionText });
     } else {
       console.error("Unexpected API response structure:", responseData);
-      // Check for promptFeedback for blocked content
-      if (responseData.promptFeedback && responseData.promptFeedback.blockReason) {
-        sendResponse({
-          error: `AI could not process the request. Reason: ${responseData.promptFeedback.blockReason}. It might be due to safety settings or an unclear image.`,
-        });
-      } else {
-        sendResponse({
-          error: "Could not extract solution from AI response. The response structure might have changed or the content is missing.",
-        });
-      }
+      sendResponse({
+        error: "Could not extract solution from AI response. The response structure might have changed or the content is missing.",
+      });
     }
   } catch (error) {
     console.error("Error in background script:", error);

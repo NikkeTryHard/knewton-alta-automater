@@ -1,9 +1,14 @@
-// popup.js
+// popup.js - Simplified KnewtonSolver UI
+
+// Extension origin for secure postMessage communication
+const EXTENSION_ORIGIN = chrome.runtime.getURL("").replace(/\/$/, "");
+
+// Use shared escapeHtml from utils.js (window.escapeHtml)
+
 document.addEventListener("DOMContentLoaded", function () {
   console.log("[KnewtonSolver] Popup script loaded.");
+
   const solveButton = document.getElementById("solveButton");
-  const loadingIndicator = document.getElementById("loadingIndicator");
-  const resultContainer = document.getElementById("resultContainer");
   const apiKeyScreen = document.getElementById("apiKeyScreen");
   const apiKeyInput = document.getElementById("apiKeyInput");
   const saveApiKeyButton = document.getElementById("saveApiKeyButton");
@@ -13,34 +18,32 @@ document.addEventListener("DOMContentLoaded", function () {
   const solveTabBtn = document.getElementById("solveTabBtn");
   const bookworksTabBtn = document.getElementById("bookworksTabBtn");
   const headerCloseBtn = document.getElementById("headerCloseBtn");
-  const finalAnswerScreen = document.getElementById("finalAnswerScreen");
-  const finalAnswerDisplay = document.getElementById("finalAnswerDisplay");
-  const explanationContainer = document.getElementById("explanationContainer");
-  const toggleExplanationBtn = document.getElementById("toggleExplanationBtn");
-  const explanationText = document.getElementById("explanationText");
-  const tabHeader = document.getElementById("tabHeader");
   const autoInputCheckbox = document.getElementById("autoInputCheckbox");
   const autoSubmitCheckbox = document.getElementById("autoSubmitCheckbox");
   const studyTab = document.getElementById("studyTab");
   const studyTabBtn = document.getElementById("studyTabBtn");
-  const conceptsSummary = document.getElementById("conceptsSummary");
-  const generateSummaryBtn = document.getElementById("generateSummaryBtn");
-  const studySummaryContent = document.getElementById("studySummaryContent");
+  const studyStats = document.getElementById("studyStats");
+  const studyQuestionsList = document.getElementById("studyQuestionsList");
   const clearStudyDataBtn = document.getElementById("clearStudyDataBtn");
+  const answerDisplay = document.getElementById("answerDisplay");
+
+  // --- Status Bar Helper ---
+  function updateStatus(state, text) {
+    const indicator = document.getElementById("statusIndicator");
+    if (!indicator) return;
+    const statusText = indicator.querySelector(".status-text");
+    indicator.className = `status-${state}`;
+    if (statusText) statusText.textContent = text;
+    console.log(`[KnewtonSolver] Status: ${state} - ${text}`);
+  }
 
   function sendHeightToParent() {
-    // Hide scrollbars on the iframe's content right before resizing starts
     document.body.style.overflow = "hidden";
-    // A small delay to ensure the DOM is fully rendered before calculating height
     setTimeout(() => {
-      // offsetHeight is more reliable for detecting when content shrinks.
       const height = document.body.offsetHeight;
-      window.parent.postMessage({ action: "knewtonSolver-resizeIframe", height: height }, "*");
-
-      // Restore scrollbar visibility after the transition in the parent is likely complete.
-      // The transition is 0.1s (100ms), so we'll wait a bit longer than that.
+      window.parent.postMessage({ action: "knewtonSolver-resizeIframe", height: height }, EXTENSION_ORIGIN);
       setTimeout(() => {
-        document.body.style.overflow = ""; // Revert to default
+        document.body.style.overflow = "";
       }, 250);
     }, 100);
   }
@@ -55,29 +58,16 @@ document.addEventListener("DOMContentLoaded", function () {
             console.error("Error clearing bookworks:", chrome.runtime.lastError);
           } else {
             console.log("[Bookwork] All bookworks have been cleared.");
-            renderBookworkGallery(); // Refresh the gallery view
+            renderBookworkGallery();
           }
         });
       }
     };
   }
 
-  // Tab switching logic for classic tabs
-  // Handle both close buttons
+  // Close iframe
   function closeIframe() {
-    // Send a message to the parent window (content script) to close the iframe.
-    // We are in an iframe, so window.parent is the host page's window.
-    // The content script will be listening for this.
-    window.parent.postMessage({ action: "knewtonSolver-closeIframe" }, "*");
-  }
-
-  // Function to reset solve tab to initial state
-  function resetSolveTab() {
-    if (finalAnswerScreen) {
-      finalAnswerScreen.style.display = "none";
-    }
-    resultContainer.style.display = "block";
-    // Always ensure solve button is visible - don't need to explicitly show it as it should always be visible
+    window.parent.postMessage({ action: "knewtonSolver-closeIframe" }, EXTENSION_ORIGIN);
   }
 
   if (headerCloseBtn) {
@@ -86,36 +76,22 @@ document.addEventListener("DOMContentLoaded", function () {
 
   // API Key Logic
   function showApiKeyScreen() {
-    apiKeyScreen.style.display = "block";
-    solveButton.style.display = "none";
-    resultContainer.style.display = "none";
-    loadingIndicator.style.display = "none";
+    apiKeyScreen.classList.add("visible");
+    solveButton.classList.remove("visible");
     changeApiKeyButton.style.display = "none";
-    // Hide final answer/explanation if visible
-    if (finalAnswerScreen) {
-      finalAnswerScreen.style.display = "none";
-      if (finalAnswerDisplay) finalAnswerDisplay.innerHTML = "";
-      if (explanationText) explanationText.innerHTML = "";
+    if (document.getElementById("autoSolveOptions")) {
+      document.getElementById("autoSolveOptions").classList.remove("visible");
     }
-    // Ensure other tabs are not interfering if they were visible
-    bookworksTab.style.display = "none";
-    solveTab.style.display = "block"; // Keep solve tab visible
-    tabHeader.style.display = "flex"; // Keep tab header visible
+    if (answerDisplay) answerDisplay.textContent = "";
     sendHeightToParent();
   }
 
   function hideApiKeyScreen() {
-    apiKeyScreen.style.display = "none";
-    solveButton.style.display = "block"; // Show solve button
-    changeApiKeyButton.style.display = "block"; // Show change API key button
-    // Restore the correct tab visibility based on current active tab
-    if (solveTabBtn.classList.contains("tab-active")) {
-      solveTab.style.display = "block";
-      bookworksTab.style.display = "none";
-    } else {
-      // This case should ideally not be reached if API key screen is part of solveTab
-      solveTab.style.display = "none";
-      bookworksTab.style.display = "block";
+    apiKeyScreen.classList.remove("visible");
+    solveButton.classList.add("visible");
+    changeApiKeyButton.style.display = "block";
+    if (document.getElementById("autoSolveOptions")) {
+      document.getElementById("autoSolveOptions").classList.add("visible");
     }
     sendHeightToParent();
   }
@@ -138,139 +114,83 @@ document.addEventListener("DOMContentLoaded", function () {
     changeApiKeyButton.onclick = showApiKeyScreen;
   }
 
-  // Check for API key on load
-  chrome.storage.local.get("apiKey", (data) => {
-    if (!data.apiKey) {
-      // If on solve tab, show API key screen
-      if (solveTabBtn.classList.contains("tab-active")) {
-        showApiKeyScreen();
-      } else {
-        // If on another tab (e.g., bookworks), don't automatically show API key screen
-        // but ensure solve button is hidden if solve tab is not active and no key
-        solveButton.style.display = "none";
-        changeApiKeyButton.style.display = "none";
+  /**
+   * Switches to the specified tab in the popup UI
+   * @param {string} tabName - The tab to switch to ('solve', 'bookworks', or 'study')
+   */
+  function switchToTab(tabName) {
+    solveTabBtn.classList.toggle("tab-active", tabName === "solve");
+    bookworksTabBtn.classList.toggle("tab-active", tabName === "bookworks");
+    if (studyTabBtn) studyTabBtn.classList.toggle("tab-active", tabName === "study");
+
+    solveTab.classList.toggle("tab-active", tabName === "solve");
+    bookworksTab.classList.toggle("tab-active", tabName === "bookworks");
+    if (studyTab) studyTab.classList.toggle("tab-active", tabName === "study");
+
+    if (tabName !== "solve") {
+      apiKeyScreen.classList.remove("visible");
+      solveButton.classList.remove("visible");
+      if (document.getElementById("autoSolveOptions")) {
+        document.getElementById("autoSolveOptions").classList.remove("visible");
       }
-    } else {
-      // API key exists, normal setup
-      solveButton.style.display = "block";
-      changeApiKeyButton.style.display = "block";
-      if (solveTabBtn.classList.contains("tab-active")) {
-        solveTab.style.display = "block";
-        bookworksTab.style.display = "none";
-      }
-      // No need to explicitly hide apiKeyScreen here as hideApiKeyScreen() or initial CSS handles it
     }
-    // Adjust height after initial check - ensure correct elements are visible for height calc
-    if (apiKeyScreen.style.display === "block") {
-      // Height calculation specific to API screen shown
-    } else if (solveTab.style.display === "block") {
-      // Height calculation specific to solve tab shown
-    } else if (bookworksTab.style.display === "block") {
-      // Height calculation specific to bookworks tab shown
+
+    if (tabName === "solve") {
+      updateSolveTabState();
+    } else if (tabName === "bookworks") {
+      renderBookworkGallery();
+    } else if (tabName === "study") {
+      // Open dedicated study page in new tab
+      chrome.tabs.create({ url: chrome.runtime.getURL("study.html") });
+      // Switch back to solve tab in popup
+      switchToTab("solve");
+      return;
     }
+
     sendHeightToParent();
-  });
-
-  if (solveTabBtn && bookworksTabBtn && solveTab && bookworksTab) {
-    solveTabBtn.onclick = function () {
-      chrome.storage.local.get("apiKey", (data) => {
-        if (!data.apiKey) {
-          showApiKeyScreen();
-          resultContainer.style.display = "none"; // Ensure hidden if API key screen shown
-        } else {
-          hideApiKeyScreen(); // Ensure API screen is hidden if key exists
-          solveButton.style.display = "block"; // Ensure solve button is visible
-
-          // Only manage finalAnswerScreen and resultContainer if an API key exists
-          // and a solve operation might have occurred or could occur.
-          const hasFinalAnswer = finalAnswerDisplay && finalAnswerDisplay.children.length > 0;
-
-          if (finalAnswerScreen) {
-            finalAnswerScreen.style.display = hasFinalAnswer ? "block" : "none";
-          }
-
-          if (resultContainer) {
-            // Hide result container if final answer is shown, or if no final answer and not loading.
-            // It will be shown by solveButton click if a new solve is initiated.
-            if (hasFinalAnswer) {
-              resultContainer.style.display = "none";
-            } else {
-              // If no final answer, result container should be hidden unless actively loading/streaming
-              // For now, upon tab switch, default to hidden if no final answer.
-              // It will be set to 'block' by the solveButton click event.
-              resultContainer.style.display = "none";
-            }
-          }
-        }
-        solveTab.style.display = "block";
-        bookworksTab.style.display = "none";
-        if (studyTab) studyTab.style.display = "none";
-
-        solveTabBtn.classList.add("tab-active");
-        bookworksTabBtn.classList.remove("tab-active");
-        if (studyTabBtn) studyTabBtn.classList.remove("tab-active");
-        sendHeightToParent();
-      });
-    };
-    bookworksTabBtn.onclick = function () {
-      // Always hide API key screen when switching to bookworks tab
-      apiKeyScreen.style.display = "none";
-      solveButton.style.display = "block"; // Or hide if you prefer until back on solve tab with key
-      if (finalAnswerScreen) finalAnswerScreen.style.display = "none";
-      if (resultContainer) resultContainer.style.display = "none"; // Hide result container on bookworks tab
-      solveTab.style.display = "none";
-      bookworksTab.style.display = "block";
-      if (studyTab) studyTab.style.display = "none";
-      solveTabBtn.classList.remove("tab-active");
-      bookworksTabBtn.classList.add("tab-active");
-      if (studyTabBtn) studyTabBtn.classList.remove("tab-active");
-      renderBookworkGallery(); // This already calls sendHeightToParent
-    };
-
-    if (studyTabBtn) {
-      studyTabBtn.onclick = function () {
-        // Hide other tabs and show study tab
-        apiKeyScreen.style.display = "none";
-        solveTab.style.display = "none";
-        bookworksTab.style.display = "none";
-        if (finalAnswerScreen) finalAnswerScreen.style.display = "none";
-        if (resultContainer) resultContainer.style.display = "none";
-        if (studyTab) studyTab.style.display = "block";
-
-        solveTabBtn.classList.remove("tab-active");
-        bookworksTabBtn.classList.remove("tab-active");
-        studyTabBtn.classList.add("tab-active");
-
-        renderConceptsSummary();
-        sendHeightToParent();
-      };
-    }
   }
 
-  // Show Solve tab by default, and check API key status for it
-  if (solveTab && bookworksTab && solveTabBtn && bookworksTabBtn) {
+  function updateSolveTabState() {
     chrome.storage.local.get("apiKey", (data) => {
       if (!data.apiKey) {
-        showApiKeyScreen();
+        apiKeyScreen.classList.add("visible");
+        solveButton.classList.remove("visible");
+        changeApiKeyButton.style.display = "none";
+        if (document.getElementById("autoSolveOptions")) {
+          document.getElementById("autoSolveOptions").classList.remove("visible");
+        }
       } else {
-        hideApiKeyScreen();
-        solveButton.style.display = "block";
+        apiKeyScreen.classList.remove("visible");
+        solveButton.classList.add("visible");
+        changeApiKeyButton.style.display = "block";
+        if (document.getElementById("autoSolveOptions")) {
+          document.getElementById("autoSolveOptions").classList.add("visible");
+        }
       }
-      solveTab.style.display = "block";
-      bookworksTab.style.display = "none";
-      if (studyTab) studyTab.style.display = "none";
-      solveTabBtn.classList.add("tab-active");
-      bookworksTabBtn.classList.remove("tab-active");
-      if (studyTabBtn) studyTabBtn.classList.remove("tab-active");
       sendHeightToParent();
     });
   }
 
-  // Bookwork gallery rendering
+  if (solveTabBtn && bookworksTabBtn && solveTab && bookworksTab) {
+    solveTabBtn.onclick = () => switchToTab("solve");
+    bookworksTabBtn.onclick = () => switchToTab("bookworks");
+    if (studyTabBtn) {
+      studyTabBtn.onclick = () => switchToTab("study");
+    }
+  }
+
+  // Initialize
+  if (solveTab && bookworksTab && solveTabBtn && bookworksTabBtn) {
+    switchToTab("solve");
+  }
+
+  /**
+   * Renders the bookwork gallery from storage
+   */
   function renderBookworkGallery() {
     const gallery = document.getElementById("bookworkGallery");
     if (!gallery) return;
-    gallery.innerHTML = ""; // Clear only the gallery content
+    gallery.innerHTML = "";
 
     if (!chrome.storage || !chrome.storage.local) {
       gallery.innerHTML += '<div style="color:red">chrome.storage.local not available.</div>';
@@ -280,7 +200,7 @@ document.addEventListener("DOMContentLoaded", function () {
       const bookworks = data.bookworks || {};
       console.log("[Bookwork] Fetched bookwork images for gallery:", bookworks);
       if (!bookworks || Object.keys(bookworks).length === 0) {
-        gallery.innerHTML = "<div>No saved bookworks yet.</div>"; // Use '=' to replace content
+        gallery.innerHTML = "<div>No saved bookworks yet.</div>";
         sendHeightToParent();
         return;
       }
@@ -311,21 +231,22 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // --- Image Preview Modal Logic ---
-  let scale = 1;
+  // Image Preview Modal State
+  const imagePreviewState = {
+    scale: 1,
+  };
 
   function setTransform(element) {
-    element.style.transform = `scale(${scale})`;
+    element.style.transform = `scale(${imagePreviewState.scale})`;
   }
 
   function showImagePreview(url) {
     const modal = document.getElementById("imagePreviewModal");
     const modalImg = document.getElementById("modalImage");
     if (modal && modalImg) {
-      modal.style.display = "flex";
+      modal.classList.add("visible");
       modalImg.src = url;
-      // Reset transformations on new image
-      scale = 1;
+      imagePreviewState.scale = 1;
       setTransform(modalImg);
     }
   }
@@ -333,188 +254,132 @@ document.addEventListener("DOMContentLoaded", function () {
   function hideImagePreview() {
     const modal = document.getElementById("imagePreviewModal");
     if (modal) {
-      modal.style.display = "none";
+      modal.classList.remove("visible");
     }
   }
 
-  // Event listeners for modal
   const modal = document.getElementById("imagePreviewModal");
   const modalImg = document.getElementById("modalImage");
   const zoomInBtn = document.getElementById("zoomInBtn");
   const zoomOutBtn = document.getElementById("zoomOutBtn");
 
   if (modal && modalImg && zoomInBtn && zoomOutBtn) {
-    // Close by clicking the 'x'
     const closeBtn = modal.querySelector(".modal-close");
     if (closeBtn) closeBtn.onclick = hideImagePreview;
 
-    // Close by clicking outside the image
     modal.onclick = function (event) {
       if (event.target === modal) {
         hideImagePreview();
       }
     };
 
-    // Zoom functionality with buttons
     zoomInBtn.onclick = () => {
-      scale = Math.min(10, scale * 1.2);
+      imagePreviewState.scale = Math.min(10, imagePreviewState.scale * 1.2);
       setTransform(modalImg);
     };
 
     zoomOutBtn.onclick = () => {
-      scale = Math.max(1, scale / 1.2);
+      imagePreviewState.scale = Math.max(1, imagePreviewState.scale / 1.2);
       setTransform(modalImg);
     };
   }
 
-  // Preload gallery in case user switches
   renderBookworkGallery();
 
-  // --- Study Summary Functions ---
-  function renderConceptsSummary() {
-    if (!conceptsSummary) return;
-    conceptsSummary.innerHTML = "";
+  // Study History Functions
+  function renderStudyHistory() {
+    if (!studyStats || !studyQuestionsList) return;
 
     chrome.storage.local.get("studyQuestions", (data) => {
       const studyQuestions = data.studyQuestions || [];
 
       if (studyQuestions.length === 0) {
-        conceptsSummary.innerHTML = "<div>No study data collected yet. Solve some questions first!</div>";
-        if (studySummaryContent) studySummaryContent.innerHTML = "";
+        studyStats.innerHTML = "";
+        studyQuestionsList.innerHTML = '<div class="study-empty">No study data yet. Solve some questions first!</div>';
         sendHeightToParent();
         return;
       }
 
-      // Aggregate keyConcepts with counts
-      const conceptCounts = {};
-      studyQuestions.forEach((q) => {
-        if (q.keyConcepts && Array.isArray(q.keyConcepts)) {
-          q.keyConcepts.forEach((concept) => {
-            conceptCounts[concept] = (conceptCounts[concept] || 0) + 1;
-          });
+      // Calculate stats
+      const correctCount = studyQuestions.filter((q) => q.wasCorrect === true).length;
+      const incorrectCount = studyQuestions.filter((q) => q.wasCorrect === false).length;
+      const accuracy = studyQuestions.length > 0 ? ((correctCount / studyQuestions.length) * 100).toFixed(0) : 0;
+
+      // Render stats
+      studyStats.innerHTML = `
+        <div class="stat-card">
+          <div class="stat-value">${studyQuestions.length}</div>
+          <div class="stat-label">Total</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value correct">${correctCount}</div>
+          <div class="stat-label">Correct</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value incorrect">${incorrectCount}</div>
+          <div class="stat-label">Wrong</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-value">${accuracy}%</div>
+          <div class="stat-label">Accuracy</div>
+        </div>
+      `;
+
+      // Render questions list (newest first)
+      studyQuestionsList.innerHTML = "";
+      const sortedQuestions = [...studyQuestions].reverse();
+
+      sortedQuestions.forEach((q, index) => {
+        const item = document.createElement("div");
+        const statusClass = q.wasCorrect === true ? "correct" : q.wasCorrect === false ? "incorrect" : "";
+        item.className = `study-question-item ${statusClass}`;
+
+        const timeAgo = getTimeAgo(q.timestamp);
+        const statusText = q.wasCorrect === true ? "Correct" : q.wasCorrect === false ? "Wrong" : "Unknown";
+
+        // Format answers - escape user data to prevent XSS
+        const answersHtml = escapeHtml((q.answers || [q.answer]).filter(Boolean).join(", "));
+
+        // Build item HTML
+        let itemHtml = `
+          <div class="study-question-header">
+            <span class="study-question-time">${escapeHtml(timeAgo)}</span>
+            <span class="study-question-status ${statusClass}">${escapeHtml(statusText)}</span>
+          </div>
+        `;
+
+        // Add screenshot if available
+        if (q.screenshotUrl) {
+          itemHtml += `
+            <div class="study-question-screenshot">
+              <img src="${escapeHtml(q.screenshotUrl)}" alt="Question screenshot" class="study-screenshot-img" />
+            </div>
+          `;
+        } else {
+          // Fallback to text content if no screenshot - escape user data
+          const questionsHtml = (q.questions || []).map((qText) => escapeHtml(qText.replace(/\$/g, ""))).join("<br>");
+          itemHtml += `<div class="study-question-content">${questionsHtml || "Question"}</div>`;
         }
+
+        itemHtml += `<div class="study-question-answer">Answer: ${answersHtml || "N/A"}</div>`;
+
+        item.innerHTML = itemHtml;
+
+        // Add click handler for screenshot preview
+        const screenshotImg = item.querySelector(".study-screenshot-img");
+        if (screenshotImg) {
+          screenshotImg.onclick = () => showImagePreview(q.screenshotUrl);
+        }
+
+        studyQuestionsList.appendChild(item);
       });
-
-      // Display question count
-      const countDiv = document.createElement("div");
-      countDiv.style.marginBottom = "10px";
-      countDiv.innerHTML = `<strong>Questions Solved:</strong> ${studyQuestions.length}`;
-      conceptsSummary.appendChild(countDiv);
-
-      // Display concept tags
-      if (Object.keys(conceptCounts).length > 0) {
-        const conceptsLabel = document.createElement("div");
-        conceptsLabel.innerHTML = "<strong>Concepts Covered:</strong>";
-        conceptsLabel.style.marginBottom = "5px";
-        conceptsSummary.appendChild(conceptsLabel);
-
-        const tagsContainer = document.createElement("div");
-        Object.entries(conceptCounts)
-          .sort((a, b) => b[1] - a[1])
-          .forEach(([concept, count]) => {
-            const tag = document.createElement("span");
-            tag.className = "concept-tag";
-            tag.textContent = `${concept} (${count})`;
-            tagsContainer.appendChild(tag);
-          });
-        conceptsSummary.appendChild(tagsContainer);
-      }
 
       sendHeightToParent();
     });
   }
 
-  // Generate Summary Button Handler
-  if (generateSummaryBtn) {
-    generateSummaryBtn.onclick = function () {
-      chrome.storage.local.get("studyQuestions", (data) => {
-        const studyQuestions = data.studyQuestions || [];
+  // Use shared getTimeAgo from utils.js (window.getTimeAgo)
 
-        if (studyQuestions.length === 0) {
-          if (studySummaryContent) {
-            studySummaryContent.innerHTML = "No study data available. Solve some questions first!";
-          }
-          sendHeightToParent();
-          return;
-        }
-
-        // Calculate accuracy percentage
-        const correctCount = studyQuestions.filter((q) => q.correct === true).length;
-        const incorrectCount = studyQuestions.filter((q) => q.correct === false).length;
-        const totalAnswered = correctCount + incorrectCount;
-        const accuracy = totalAnswered > 0 ? ((correctCount / totalAnswered) * 100).toFixed(1) : "N/A";
-
-        // Aggregate all concepts
-        const allConcepts = {};
-        const weakConcepts = {};
-
-        studyQuestions.forEach((q) => {
-          if (q.keyConcepts && Array.isArray(q.keyConcepts)) {
-            q.keyConcepts.forEach((concept) => {
-              allConcepts[concept] = (allConcepts[concept] || 0) + 1;
-              // Track weak areas from incorrect answers
-              if (q.correct === false) {
-                weakConcepts[concept] = (weakConcepts[concept] || 0) + 1;
-              }
-            });
-          }
-        });
-
-        // Sort concepts by frequency
-        const sortedConcepts = Object.entries(allConcepts)
-          .sort((a, b) => b[1] - a[1])
-          .map(([concept]) => concept);
-
-        const sortedWeakAreas = Object.entries(weakConcepts)
-          .sort((a, b) => b[1] - a[1])
-          .map(([concept]) => concept);
-
-        // Generate summary text
-        let summary = "=== STUDY GUIDE ===\n\n";
-        summary += `Questions Solved: ${studyQuestions.length}\n`;
-        summary += `Accuracy: ${accuracy}%\n`;
-        summary += `  - Correct: ${correctCount}\n`;
-        summary += `  - Incorrect: ${incorrectCount}\n\n`;
-
-        summary += "--- Concepts to Review ---\n";
-        if (sortedConcepts.length > 0) {
-          sortedConcepts.forEach((concept, i) => {
-            summary += `${i + 1}. ${concept}\n`;
-          });
-        } else {
-          summary += "No concepts recorded.\n";
-        }
-
-        summary += "\n--- Weak Areas (from incorrect answers) ---\n";
-        if (sortedWeakAreas.length > 0) {
-          sortedWeakAreas.forEach((concept, i) => {
-            summary += `${i + 1}. ${concept}\n`;
-          });
-        } else {
-          summary += "No weak areas identified.\n";
-        }
-
-        summary += "\n--- Recommendations ---\n";
-        if (sortedWeakAreas.length > 0) {
-          summary += `Focus on reviewing: ${sortedWeakAreas.slice(0, 3).join(", ")}\n`;
-        }
-        if (accuracy !== "N/A" && parseFloat(accuracy) < 70) {
-          summary += "Consider reviewing the material before attempting more questions.\n";
-        } else if (accuracy !== "N/A" && parseFloat(accuracy) >= 90) {
-          summary += "Great job! You have a strong understanding of these concepts.\n";
-        } else if (accuracy !== "N/A") {
-          summary += "Good progress! Keep practicing to improve your accuracy.\n";
-        }
-
-        if (studySummaryContent) {
-          studySummaryContent.textContent = summary;
-        }
-        sendHeightToParent();
-      });
-    };
-  }
-
-  // Clear Study Data Button Handler
   if (clearStudyDataBtn) {
     clearStudyDataBtn.onclick = function () {
       if (confirm("Are you sure you want to clear all study data? This cannot be undone.")) {
@@ -523,16 +388,14 @@ document.addEventListener("DOMContentLoaded", function () {
             console.error("Error clearing study data:", chrome.runtime.lastError);
           } else {
             console.log("[KnewtonSolver] Study data has been cleared.");
-            renderConceptsSummary();
-            if (studySummaryContent) studySummaryContent.innerHTML = "";
+            renderStudyHistory();
           }
         });
       }
     };
   }
 
-  // --- Auto-Solve Checkbox Logic ---
-  // Load checkbox states on page load
+  // Auto-Solve Checkbox Logic
   chrome.storage.local.get(["autoInputEnabled", "autoSubmitEnabled"], (data) => {
     if (autoInputCheckbox) {
       autoInputCheckbox.checked = data.autoInputEnabled || false;
@@ -542,7 +405,6 @@ document.addEventListener("DOMContentLoaded", function () {
     }
   });
 
-  // Save checkbox state when changed
   if (autoInputCheckbox) {
     autoInputCheckbox.addEventListener("change", () => {
       chrome.storage.local.set({ autoInputEnabled: autoInputCheckbox.checked }, () => {
@@ -559,30 +421,20 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // --- Explanation Toggle Logic ---
-  if (toggleExplanationBtn && explanationText) {
-    toggleExplanationBtn.addEventListener("click", () => {
-      const isHidden = explanationText.style.display === "none";
-      explanationText.style.display = isHidden ? "block" : "none";
-      toggleExplanationBtn.textContent = isHidden ? "Minimise Explanation" : "Expand Explanation";
-      sendHeightToParent(); // Adjust iframe height when explanation toggles
-    });
-  }
-
+  // --- SIMPLIFIED SOLVE FLOW ---
   solveButton.addEventListener("click", () => {
+    console.log("[KnewtonSolver] Solve button clicked");
+
     chrome.storage.local.get("apiKey", (data) => {
       if (!data.apiKey) {
         showApiKeyScreen();
         return;
       }
-      // Hide final answer screen and show result container for new solve
-      if (finalAnswerScreen) {
-        finalAnswerScreen.style.display = "none";
-      }
-      // FIX: Only show resultContainer, not create or append new ones
-      resultContainer.style.display = "block";
-      loadingIndicator.style.display = "block";
-      resultContainer.innerHTML = "";
+
+      // Clear previous answer and update status
+      if (answerDisplay) answerDisplay.textContent = "";
+      updateStatus("solving", "Solving...");
+      sendHeightToParent();
 
       // Use a port for streaming
       const port = chrome.runtime.connect({ name: "solveMathStream" });
@@ -590,87 +442,65 @@ document.addEventListener("DOMContentLoaded", function () {
       let isDone = false;
 
       port.onMessage.addListener((msg) => {
+        console.log("[KnewtonSolver] Port message received:", msg);
+
         if (msg.chunk) {
           solutionBuffer += msg.chunk;
-          // Show the streaming text as it arrives
-          resultContainer.textContent = solutionBuffer;
         }
+
         if (msg.error) {
-          loadingIndicator.style.display = "none";
-          resultContainer.textContent = "Error: " + msg.error;
+          console.error("[KnewtonSolver] Error:", msg.error);
+          updateStatus("error", "Error: " + msg.error);
+          if (answerDisplay) answerDisplay.textContent = "Error: " + msg.error;
           port.disconnect();
           isDone = true;
+          sendHeightToParent();
         }
+
         if (msg.done && !isDone) {
-          loadingIndicator.style.display = "none";
-          resultContainer.style.display = "block";
           isDone = true;
-          // Final formatting (same as before, but using solutionBuffer)
-          let solution = solutionBuffer;
-          solution = solution.replace(/\text/g, "\\text");
-          const lines = solution.trim().split("\n");
-          const finalAnswerText = lines[lines.length - 1];
-          const finalAnswerDisplayElement = document.createElement("div");
-          finalAnswerDisplayElement.classList.add("final-answer-display");
-          finalAnswerDisplayElement.textContent = finalAnswerText;
-          renderMathInElement(finalAnswerDisplayElement, {
-            delimiters: [
-              { left: "$$", right: "$$", display: true },
-              { left: "$", right: "$", display: false },
-              { left: "\\[", right: "\\]", display: true },
-              { left: "\\(", right: "\\)", display: false },
-            ],
-          });
-          resultContainer.innerHTML = "";
-          // DO NOT append finalAnswerDisplayElement to resultContainer here
+          console.log("[KnewtonSolver] Solution received:", solutionBuffer);
 
-          // Populate explanation text with the full solution
-          if (explanationText && finalAnswerDisplay) {
-            finalAnswerDisplay.innerHTML = "";
-            finalAnswerDisplay.appendChild(finalAnswerDisplayElement);
-
-            const explanationDiv = document.createElement("div");
-            explanationDiv.innerHTML = solutionBuffer.replace(/\n/g, "<br>");
-            explanationDiv.style.whiteSpace = "pre-wrap";
-            explanationDiv.style.wordWrap = "break-word";
-
-            renderMathInElement(explanationDiv, {
-              delimiters: [
-                { left: "$$", right: "$$", display: true },
-                { left: "$", right: "$", display: false },
-                { left: "\\[", right: "\\]", display: true },
-                { left: "\\(", right: "\\)", display: false },
-              ],
-            });
-            explanationText.innerHTML = "";
-            explanationText.appendChild(explanationDiv);
+          // Display the answer
+          const answer = solutionBuffer.trim();
+          if (answerDisplay) {
+            answerDisplay.textContent = answer;
           }
+          updateStatus("success", "Answer ready");
 
-          // Show final answer screen within the solve tab
-          if (finalAnswerScreen) {
-            finalAnswerScreen.style.display = "block";
-            resultContainer.style.display = "none";
-          }
-
-          if (explanationText && toggleExplanationBtn) {
-            explanationText.style.display = "none";
-            toggleExplanationBtn.textContent = "Expand Explanation";
-          }
-
-          // --- Auto-Input Answer Logic ---
-          // Check if auto-input is enabled and send message to content script
+          // Auto-input if enabled
           chrome.storage.local.get(["autoInputEnabled", "autoSubmitEnabled"], (settings) => {
+            console.log("[KnewtonSolver] Auto settings:", settings);
+
             if (settings.autoInputEnabled) {
-              console.log("[KnewtonSolver] Auto-input enabled, sending answer to content script");
-              // Send message to content script to input the answer
+              console.log("[KnewtonSolver] Auto-input enabled, sending to content script");
+              updateStatus("solving", "Inputting...");
+
+              // Parse the answer for the content script
+              const parsedAnswer = window.parseAIResponse ? window.parseAIResponse(answer) : { answerType: "equation", answer: answer };
+              console.log("[KnewtonSolver] Parsed answer:", parsedAnswer);
+
               window.parent.postMessage(
                 {
                   action: "knewtonSolver-autoInputAnswer",
-                  responseText: solutionBuffer,
+                  responseText: answer,
+                  parsedAnswer: parsedAnswer,
                   autoSubmit: settings.autoSubmitEnabled || false,
                 },
-                "*",
+                EXTENSION_ORIGIN,
               );
+
+              // Update status after a delay (assuming input worked)
+              setTimeout(() => {
+                if (settings.autoSubmitEnabled) {
+                  updateStatus("success", "Submitted!");
+                } else {
+                  updateStatus("success", "Answer input!");
+                }
+                sendHeightToParent();
+              }, 1000);
+            } else {
+              updateStatus("success", "Answer: " + (answer.length > 30 ? answer.substring(0, 30) + "..." : answer));
             }
           });
 
@@ -678,7 +508,9 @@ document.addEventListener("DOMContentLoaded", function () {
           port.disconnect();
         }
       });
+
       port.postMessage({ action: "solveMath" });
+      console.log("[KnewtonSolver] Sent solveMath request");
     });
 
     sendHeightToParent();
