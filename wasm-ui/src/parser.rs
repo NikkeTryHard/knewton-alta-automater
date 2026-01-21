@@ -277,7 +277,10 @@ thread_local! {
 pub fn parse_ai_response(response_text: &str) -> JsValue {
     PARSER.with(|parser| {
         let result = parser.parse(response_text);
-        serde_wasm_bindgen::to_value(&result).unwrap_or(JsValue::NULL)
+        serde_wasm_bindgen::to_value(&result).unwrap_or_else(|e| {
+            web_sys::console::error_1(&format!("Serialization error: {}", e).into());
+            JsValue::NULL
+        })
     })
 }
 
