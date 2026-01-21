@@ -417,4 +417,12 @@ mod tests {
         let result = buffer.read_data().unwrap();
         assert!(result.is_empty());
     }
+
+    #[test]
+    fn test_invalid_utf8() {
+        let mut buffer = SharedBuffer::new();
+        buffer.write_data(&[0xFF, 0xFE]).unwrap();
+        let result = buffer.read_str();
+        assert!(result.is_err());
+    }
 }
