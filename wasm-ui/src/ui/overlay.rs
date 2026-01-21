@@ -65,7 +65,6 @@ pub fn Overlay(state: SolverState, #[prop(into)] on_solve: Callback<()>, #[prop(
     let status_class_name = move || status_class(&status().to_string());
 
     // Confidence display
-    let _confidence_value = move || confidence().value;
     let confidence_percent = move || confidence().as_percent();
     let confidence_class_name = move || confidence_class(confidence().value);
 
