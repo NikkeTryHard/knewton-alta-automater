@@ -11,6 +11,10 @@ pub mod parser;
 // Reactive state machine module
 pub mod state;
 
+// SSE stream parser module
+pub mod sse;
+pub use sse::*;
+
 // UI components with Shadow DOM injection
 pub mod ui;
 
