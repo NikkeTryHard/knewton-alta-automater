@@ -5,6 +5,12 @@ use web_sys::HtmlElement;
 // Shared memory bridge module
 pub mod bridge;
 
+// Answer parser module (migrated from answer-parser.js)
+pub mod parser;
+
+// Reactive state machine module
+pub mod state;
+
 /// Initialize the Leptos application - entry point for Trunk
 pub fn main() {
     // Set up panic hook for better WASM debugging
