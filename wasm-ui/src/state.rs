@@ -7,6 +7,9 @@ use leptos::prelude::*;
 use serde::{Deserialize, Serialize};
 use wasm_bindgen::prelude::*;
 
+/// Default number of steps for solving (parse, solve, validate)
+const DEFAULT_SOLVE_STEPS: u32 = 3;
+
 /// Solver state enumeration
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
@@ -151,7 +154,7 @@ impl SolverStateData {
         self.current_question = Some(question.to_string());
         self.current_answer = None;
         self.error_message = None;
-        self.progress.start(3); // Typical: parse, solve, validate
+        self.progress.start(DEFAULT_SOLVE_STEPS); // parse, solve, validate
     }
 
     /// Transition to Solved state

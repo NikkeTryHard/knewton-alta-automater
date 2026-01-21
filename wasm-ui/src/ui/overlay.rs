@@ -10,20 +10,6 @@ use web_sys::{Element, HtmlElement, ShadowRootInit, ShadowRootMode};
 use crate::state::{SolverState, SolverStatus};
 use crate::ui::styles::{confidence_class, status_class, OVERLAY_STYLES};
 
-/// Configuration for the overlay
-#[derive(Clone, Debug)]
-pub struct OverlayConfig {
-    pub auto_input: bool,
-    pub auto_submit: bool,
-    pub minimized: bool,
-}
-
-impl Default for OverlayConfig {
-    fn default() -> Self {
-        OverlayConfig { auto_input: true, auto_submit: false, minimized: false }
-    }
-}
-
 /// SVG Icons as static strings
 mod icons {
     pub const LOGO: &str = r#"<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>"#;
@@ -419,13 +405,5 @@ mod tests {
         assert_eq!(status_class("solved"), "solved");
         assert_eq!(status_class("error"), "error");
         assert_eq!(status_class("unknown"), "idle");
-    }
-
-    #[test]
-    fn test_overlay_config_default() {
-        let config = OverlayConfig::default();
-        assert!(config.auto_input);
-        assert!(!config.auto_submit);
-        assert!(!config.minimized);
     }
 }
