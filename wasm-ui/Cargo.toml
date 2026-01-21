@@ -26,6 +26,9 @@ web-sys = { version = "0.3", features = [
     "KeyboardEvent",
     "Storage",
     "console",
+    "ShadowRoot",
+    "ShadowRootInit",
+    "ShadowRootMode",
 ] }
 js-sys = "0.3"
 wasm-bindgen-futures = "0.4"
