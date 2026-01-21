@@ -150,23 +150,7 @@ pub fn parse_latex_answer(response: &str) -> String {
 /// Validate LaTeX syntax quickly
 #[wasm_bindgen]
 pub fn validate_latex(latex: &str) -> bool {
-    let mut brace_count = 0i32;
-    let mut paren_count = 0i32;
-
-    for c in latex.chars() {
-        match c {
-            '{' => brace_count += 1,
-            '}' => brace_count -= 1,
-            '(' => paren_count += 1,
-            ')' => paren_count -= 1,
-            _ => {}
-        }
-        if brace_count < 0 || paren_count < 0 {
-            return false;
-        }
-    }
-
-    brace_count == 0 && paren_count == 0
+    parser::validate_brackets(latex)
 }
 
 /// Fast confidence score calculation based on response patterns
