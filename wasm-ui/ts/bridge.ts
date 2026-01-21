@@ -32,14 +32,14 @@ export interface BridgeMessage {
  * - Bytes 8+: Data payload
  */
 export class WasmBridge {
-  private memory: WebAssembly.Memory;
-  private bufferPtr: number;
-  private bufferSize: number;
-  private capacity: number;
+  private readonly memory: WebAssembly.Memory;
+  private readonly bufferPtr: number;
+  private readonly bufferSize: number;
+  private readonly capacity: number;
   private view: DataView;
   private uint8View: Uint8Array;
-  private textEncoder: TextEncoder;
-  private textDecoder: TextDecoder;
+  private readonly textEncoder: TextEncoder;
+  private readonly textDecoder: TextDecoder;
 
   /**
    * Create a new WasmBridge instance.
