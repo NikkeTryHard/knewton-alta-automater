@@ -2,6 +2,9 @@ use leptos::prelude::*;
 use wasm_bindgen::prelude::*;
 use web_sys::HtmlElement;
 
+// Shared memory bridge module
+pub mod bridge;
+
 /// Initialize the Leptos application - entry point for Trunk
 pub fn main() {
     // Set up panic hook for better WASM debugging
